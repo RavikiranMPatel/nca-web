@@ -111,6 +111,7 @@ backend.
 | BUG-77 | `AdminPlayerController.registerPlayer` embedded a raw, fully unshielded `Player` in its response `Map` | critical | **FIXED** — `3d685b9` |
 | BUG-78 | `AdminFeeController.getPayments` embedded raw, fully unshielded `Player`+`FeePlan` in every response `Map` row | critical | **FIXED** — `3d685b9` |
 | BUG-79 | `AdminPlayerController.registerPlayer`'s batch assignment uses an unscoped `batchRepository.findAllById(...)` — no academy check on caller-supplied batch IDs | high | open — filed, not fixed |
+| BUG-80 | `crease_exited_at` never refreshed after a batter's first exit (T20-197) | low | **FIXED** — `nextgen-cricket-academy@443824e` |
 
 ---
 
@@ -3910,6 +3911,52 @@ sweep to pick up with a proper `findAllByIdAndAcademyId`-style fix and a
 cross-tenant test (attempt registering/updating a player with another
 academy's batch ID, confirm rejection) rather than a rushed one-line
 patch here.
+
+---
+
+## BUG-80 — `crease_exited_at` never refreshed after a batter's first exit (T20-197)
+
+**Found:** 2026-11-24, mobile Stage 5f T20 scenario audit (hand-verifying
+T20-197 against the seeded `TESTACAD_A` match via curl — see
+`rkmp-crease-mobile/docs/qa/t20-step1-results.md`). **Severity:** low,
+same reasoning as BUG-65 below (inert today — no consumer outside
+`ScoringService` reads the field) · **Status:** **FIXED** —
+`nextgen-cricket-academy@443824e` (backend repo; this file lives in
+`nca-web`, cross-repo reference).
+
+`ScoringService.applyBall()`'s dismissal block (was
+`ScoringService.java:1226-1229`) only ever set `crease_exited_at` once
+per innings:
+
+```java
+if (dbs.getCreaseExitedAt() == null) {
+    dbs.setCreaseExitedAt(OffsetDateTime.now());
+}
+```
+
+A batter who retires hurt, returns via `selectBatter`, and is later
+genuinely dismissed kept the stale retirement timestamp as their recorded
+`outTime` — confirmed live against `TESTACAD_A`'s seeded match: retire
+`10:25:52`, return `10:26:52`, real BOWLED `10:27:05`,
+`crease_exited_at` still read `10:25:52`.
+
+**Fix:** `V112` (`innings_batting_stats.retired_hurt_at`, nullable,
+additive) — the separate, never-overwritten record of the retirement
+itself. The dismissal block now sets `crease_exited_at` to
+`OffsetDateTime.now()` unconditionally on every exit, and stamps
+`retired_hurt_at` only on a `RETIRED_HURT` exit. `replayInnings()`'s
+existing snapshot/restore mechanism (BUG-16's pattern) was extended to
+cover the new field so it survives an undo/edit replay. Four new backend
+tests (`RetiredHurtTimestampTest`); `./mvnw test -DskipITs` 218/218, 0
+failures. Live re-verified post-fix on the restarted 8082 backend:
+`crease_exited_at` now matches the real dismissal's own delivery
+`created_at` to ~1ms, `retired_hurt_at` stays at the retirement moment,
+unchanged.
+
+**Related, not fixed by this:** BUG-65 below — `replay-all`'s own
+wall-clock-leak into a previously-`NULL` `crease_exited_at` is a
+different code path (the platform replay tool, not live scoring) and is
+untouched by this fix.
 
 ---
 
