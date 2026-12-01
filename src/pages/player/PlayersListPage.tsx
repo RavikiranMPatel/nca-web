@@ -114,6 +114,17 @@ function displayPhone(p: { phone?: string; parentsPhone?: string }): string {
   return "-";
 }
 
+// Stored numbers vary in formatting ("+91 7358468224", "7358 468224", plain digits),
+// so comparisons strip everything but digits on both sides, then substring-match —
+// that alone covers a full number, a middle run, or the last 4 with no special-casing.
+const toDigits = (s: string): string => s.replace(/\D/g, "");
+
+// A query only becomes a phone search when it has no letters — a name like "Aditya"
+// must never fall through and get scanned against phone fields.
+function isPhoneQuery(query: string): boolean {
+  return toDigits(query).length > 0 && !/[a-zA-Z]/.test(query);
+}
+
 // ─── SHARE MODAL ────────────────────────────────────────
 
 type ShareModalProps = {
@@ -547,9 +558,12 @@ function PlayersListPage() {
   const professions = Array.from(new Set(players.map((p) => p.profession)));
 
   const filteredPlayers = players.filter((p) => {
-    const matchesSearch =
-      p.displayName.toLowerCase().includes(search.toLowerCase()) ||
-      p.publicId.toLowerCase().includes(search.toLowerCase());
+    const matchesSearch = isPhoneQuery(search)
+      ? [p.phone, p.parentsPhone].some(
+          (num) => !!num && toDigits(num).includes(toDigits(search)),
+        )
+      : p.displayName.toLowerCase().includes(search.toLowerCase()) ||
+        p.publicId.toLowerCase().includes(search.toLowerCase());
     const matchesStatus =
       statusFilter === "all" ||
       (statusFilter === "active" && p.active) ||
@@ -900,7 +914,7 @@ function PlayersListPage() {
             />
             <input
               className="w-full pl-9 pr-4 py-2.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition text-sm"
-              placeholder="Search by name or ID…"
+              placeholder="Search by name, ID or phone…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
