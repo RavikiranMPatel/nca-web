@@ -319,11 +319,18 @@ function AdminDashboard() {
             onClick={() => navigate("/admin/attendance")}
           />
           <StatCard
-            label="Fees Pending"
-            value={summary.feesDueToday + summary.overdueFees}
+            label="Due Soon"
+            value={summary.feesDueToday}
+            icon={Clock}
+            color="orange"
+            onClick={() => navigate("/admin/fees-due?status=DUE")}
+          />
+          <StatCard
+            label="Overdue"
+            value={summary.overdueFees}
             icon={AlertTriangle}
             color="red"
-            onClick={() => navigate("/admin/fees-due")}
+            onClick={() => navigate("/admin/fees-due?status=OVERDUE")}
           />
           {showCricketStats && summary.pendingStatReviews > 0 && (
             <StatCard

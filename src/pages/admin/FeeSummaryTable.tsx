@@ -259,8 +259,11 @@ export function FeeSummaryTable({
 }: Props) {
   const [feeStatusFilter, setFeeStatusFilter] = useState<StatusFilter>(() => {
     const s = (initialStatusFilter ?? "").toUpperCase();
-    // Both ?status=DUE and ?status=OVERDUE resolve to the combined Due/Overdue tab.
-    // ?status=PAID selects the Paid tab. Everything else defaults to Due/Overdue.
+    // ?status=OVERDUE isolates to the overdue-only tile (the dashboard's Overdue card
+    // links here so it opens the actual call list, not Due+Overdue mixed together).
+    // ?status=PAID selects the Paid tab. ?status=DUE and everything else default to
+    // the combined Due/Overdue tab.
+    if (s === "OVERDUE") return "OVERDUE";
     return s === "PAID" ? "PAID" : "DUE";
   });
   const [feeTypeFilter, setFeeTypeFilter] = useState<TypeFilter>("ALL");
@@ -626,6 +629,13 @@ export function FeeSummaryTable({
                       >
                         {row.playerName}
                       </Link>
+                      {/* The number the WhatsApp button already dials, printed here too —
+                          a call list needs the digits visible, not just a tap target. */}
+                      {(row.parentsPhone || row.phone) && (
+                        <p className="text-xs text-slate-400 truncate">
+                          {row.parentsPhone || row.phone}
+                        </p>
+                      )}
                       <NeverPaidMarker row={row} />
                     </div>
                   </div>
@@ -763,6 +773,13 @@ export function FeeSummaryTable({
                             >
                               {row.playerName}
                             </Link>
+                            {/* Same reasoning as the mobile card: the call list needs the
+                                digits visible, not just the WhatsApp tap target. */}
+                            {(row.parentsPhone || row.phone) && (
+                              <p className="text-xs text-slate-400 truncate">
+                                {row.parentsPhone || row.phone}
+                              </p>
+                            )}
                             <NeverPaidMarker row={row} />
                             {/* Only when there IS one. ReminderCell's em-dash is a
                                 column placeholder, and there is no longer a Reminder
