@@ -69,6 +69,7 @@ import UserProfilePage from "./pages/UserProfilePage";
 import AdminRevenueDashboard from "./pages/admin/AdminRevenueDashboard";
 import AdminExcelImportPage from "./pages/admin/AdminExcelImportPage";
 import FeesDuePage from "./pages/admin/FeesDuePage";
+import CyclesBehindPage from "./pages/admin/CyclesBehindPage";
 import MerchandisePage from "./pages/admin/MerchandisePage";
 import MonthSummaryPage from "./pages/admin/MonthSummaryPage";
 // import PlayerCoachingPage from "./pages/player/PlayerCoachingPage"; // disabled 2026-07-31 — Coaching tab hidden pending content strategy
@@ -536,6 +537,16 @@ function App() {
           <ProtectedRoute roles={["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]}>
             <AppLayout>
               <FeesDuePage />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/cycles-behind"
+        element={
+          <ProtectedRoute roles={["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]}>
+            <AppLayout>
+              <CyclesBehindPage />
             </AppLayout>
           </ProtectedRoute>
         }

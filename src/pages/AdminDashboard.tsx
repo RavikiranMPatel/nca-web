@@ -30,6 +30,7 @@ import {
   History,
 } from "lucide-react";
 import StatCard from "../components/StatCard";
+import CyclesBehindCard from "../components/CyclesBehindCard";
 import BroadcastModal from "../components/BroadcastModal";
 import api from "../api/axios";
 
@@ -50,6 +51,12 @@ type DashboardSummary = {
   todayAbsent: number;
   feesDueToday: number;
   overdueFees: number;
+  cyclesBehindCount: number;
+  cyclesBehindPlayers: number;
+  cyclesBehindAmount: number;
+  cyclesBehindInactiveCount: number;
+  cyclesBehindInactivePlayers: number;
+  cyclesBehindInactiveAmount: number;
   pendingStatReviews: number;
 };
 
@@ -331,6 +338,15 @@ function AdminDashboard() {
             icon={AlertTriangle}
             color="red"
             onClick={() => navigate("/admin/fees-due?status=OVERDUE")}
+          />
+          <CyclesBehindCard
+            cycles={summary.cyclesBehindCount}
+            players={summary.cyclesBehindPlayers}
+            amount={summary.cyclesBehindAmount}
+            inactiveCycles={summary.cyclesBehindInactiveCount}
+            inactivePlayers={summary.cyclesBehindInactivePlayers}
+            inactiveAmount={summary.cyclesBehindInactiveAmount}
+            onClick={() => navigate("/admin/cycles-behind")}
           />
           {showCricketStats && summary.pendingStatReviews > 0 && (
             <StatCard
