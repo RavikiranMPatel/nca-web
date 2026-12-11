@@ -270,6 +270,15 @@ function PlayerFeesTab() {
   const [showPayModal, setShowPayModal] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showChangePlanModal, setShowChangePlanModal] = useState(false);
+  // Set when Change Plan would clear a DUE/OVERDUE cycle — holds what the confirm
+  // dialog needs to say. Null means no warning is showing.
+  const [overdueClearWarning, setOverdueClearWarning] = useState<{
+    daysOverdue: number;
+    oldPlanName: string;
+    oldPlanAmount: number;
+    newPlanName: string;
+    hasActiveInstallmentPlan: boolean;
+  } | null>(null);
   // Holds the payment's publicId, not a URL. The image is fetched as a blob through the
   // authenticated endpoint — same pattern as AdminWhatsAppInbox.tsx:233, because an
   // <img src> cannot carry an Authorization header.
@@ -472,21 +481,45 @@ function PlayerFeesTab() {
     }
   };
 
-  const handleChangePlan = async () => {
+  const performChangePlan = async (confirmOverdueClear: boolean) => {
     if (!selectedPlanId || !account) return;
     setAssigning(true);
     try {
       await api.put(
-        `/admin/fees/accounts/${account.publicId}/change-plan?newPlanPublicId=${selectedPlanId}`,
+        `/admin/fees/accounts/${account.publicId}/change-plan?newPlanPublicId=${selectedPlanId}` +
+          (confirmOverdueClear ? "&confirmOverdueClear=true" : ""),
       );
       toast.success("Plan changed! Due date recalculated.");
       setShowChangePlanModal(false);
+      setOverdueClearWarning(null);
       loadAll();
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Failed to change plan");
     } finally {
       setAssigning(false);
     }
+  };
+
+  // DUE/OVERDUE means this change would clear an unpaid cycle — show what's being
+  // cleared and let the admin confirm or cancel before it happens, instead of the
+  // silent flip to PAID that changePlan used to do on its own.
+  const handleChangePlan = () => {
+    if (!selectedPlanId || !account) return;
+
+    if (account.status === "DUE" || account.status === "OVERDUE") {
+      const newPlan = plans.find((p) => p.publicId === selectedPlanId);
+      setOverdueClearWarning({
+        daysOverdue: Math.max(0, -getDaysUntilDue(account.nextDueOn)),
+        oldPlanName: account.feePlan.name,
+        oldPlanAmount: getFinalAmount(account.feePlan),
+        newPlanName: newPlan?.name || "the new plan",
+        hasActiveInstallmentPlan: instPlans.some((p) => p.status === "ACTIVE"),
+      });
+      setShowChangePlanModal(false);
+      return;
+    }
+
+    performChangePlan(false);
   };
 
   const handleDownloadReceipt = async (publicId: string, slug: string) => {
@@ -1673,6 +1706,16 @@ function PlayerFeesTab() {
           confirmLabel="Change Plan"
           getFinalAmount={getFinalAmount}
           note="Next due date will be recalculated from today."
+        />
+      )}
+
+      {/* ── CLEAR OVERDUE CONFIRM MODAL ── */}
+      {overdueClearWarning && (
+        <ClearOverdueConfirmModal
+          {...overdueClearWarning}
+          onConfirm={() => performChangePlan(true)}
+          onClose={() => setOverdueClearWarning(null)}
+          loading={assigning}
         />
       )}
 
@@ -3137,6 +3180,81 @@ function PlanSelectorModal({
               className="flex-1 py-2.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
             >
               {loading ? "Processing..." : confirmLabel}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ClearOverdueConfirmModal({
+  daysOverdue,
+  oldPlanName,
+  oldPlanAmount,
+  newPlanName,
+  hasActiveInstallmentPlan,
+  onConfirm,
+  onClose,
+  loading,
+}: {
+  daysOverdue: number;
+  oldPlanName: string;
+  oldPlanAmount: number;
+  newPlanName: string;
+  hasActiveInstallmentPlan: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+  loading: boolean;
+}) {
+  return (
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center">
+      <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl w-full sm:max-w-md">
+        <div className="px-5 py-4 border-b bg-amber-50 rounded-t-2xl sm:rounded-t-xl">
+          <h3 className="font-bold text-base text-amber-900">
+            Confirm plan change
+          </h3>
+        </div>
+        <div className="p-5 space-y-4">
+          <p className="text-sm text-slate-700 leading-relaxed">
+            {hasActiveInstallmentPlan ? (
+              <>
+                This account has an active installment plan with unpaid
+                installments. Changing to <strong>{newPlanName}</strong> will
+                mark the account <strong>Paid</strong>. The installment plan
+                itself is not affected.
+              </>
+            ) : daysOverdue > 0 ? (
+              <>
+                This account is <strong>{daysOverdue} days overdue</strong> on
+                the <strong>{oldPlanName}</strong> plan (₹
+                {oldPlanAmount.toLocaleString("en-IN")}). Changing to{" "}
+                <strong>{newPlanName}</strong> will mark it{" "}
+                <strong>Paid</strong> and clear this overdue cycle — the
+                missed payment will not be recorded.
+              </>
+            ) : (
+              <>
+                This account's current <strong>{oldPlanName}</strong> cycle (₹
+                {oldPlanAmount.toLocaleString("en-IN")}) hasn't been paid yet.
+                Changing to <strong>{newPlanName}</strong> will mark it{" "}
+                <strong>Paid</strong> without that payment being recorded.
+              </>
+            )}
+          </p>
+          <div className="flex gap-2 pt-1 pb-1">
+            <button
+              onClick={onClose}
+              className="flex-1 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 transition"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={onConfirm}
+              disabled={loading}
+              className="flex-1 py-2.5 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition disabled:opacity-50"
+            >
+              {loading ? "Processing..." : "Clear and change plan"}
             </button>
           </div>
         </div>
