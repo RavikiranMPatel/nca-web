@@ -16,6 +16,7 @@ import {
   Pencil,
   ChevronDown,
   Calendar,
+  XCircle,
 } from "lucide-react";
 import api from "../../api/axios";
 import { toast } from "react-hot-toast";
@@ -29,6 +30,7 @@ type FeePlan = {
   amount: number;
   discountAmount: number;
   durationDays: number;
+  durationMonths?: number | null;
   durationLabel: string;
   campType: string;
   finalAmount?: number;
@@ -87,6 +89,17 @@ type InstPlanSummary = {
   installments: InstallmentSummary[];
 };
 
+// ── Cycle waiver — a deliberate, visible "excused" period on the fee account ──
+type CycleWaiver = {
+  publicId: string;
+  periodStart: string;
+  periodEnd: string;
+  amountWaived: number;
+  reason: string;
+  waivedByPublicId?: string | null;
+  createdAt: string;
+};
+
 // ── NEW: Registration Fee type ──
 type RegFeeStatus = {
   playerPublicId: string;
@@ -126,6 +139,11 @@ function PlayerFeesTab() {
   // ── Installment plan summary (for disabling Mark as Paid) ──
   const [instPlans, setInstPlans] = useState<InstPlanSummary[]>([]);
   const [syncingAccount, setSyncingAccount] = useState(false);
+
+  // ── Cycle waivers ──
+  const [waivers, setWaivers] = useState<CycleWaiver[]>([]);
+  const [showWaiveCyclesModal, setShowWaiveCyclesModal] = useState(false);
+  const [waivingCycles, setWaivingCycles] = useState(false);
 
   // ── Edit Due Date state ──
   const [showEditDueDate, setShowEditDueDate] = useState(false);
@@ -522,6 +540,39 @@ function PlayerFeesTab() {
     performChangePlan(false);
   };
 
+  // periodStart/periodEnd are "YYYY-MM" from <input type="month">; the backend wants whole
+  // calendar-day bounds, so the first and last day of those months.
+  const handleWaiveCycles = async (
+    fromMonth: string,
+    toMonth: string,
+    reason: string,
+  ) => {
+    if (!account) return;
+    setWaivingCycles(true);
+    try {
+      const periodStart = `${fromMonth}-01`;
+      const [toYear, toMon] = toMonth.split("-").map(Number);
+      const lastDay = new Date(toYear, toMon, 0).getDate();
+      const periodEnd = `${toMonth}-${String(lastDay).padStart(2, "0")}`;
+
+      await api.post(
+        `/admin/fees/accounts/${account.publicId}/waive-cycles` +
+          `?periodStart=${periodStart}&periodEnd=${periodEnd}&reason=${encodeURIComponent(reason)}`,
+      );
+      toast.success("Cycles marked as excused");
+      setShowWaiveCyclesModal(false);
+      loadAll();
+      api
+        .get(`/admin/fees/accounts/${account.publicId}/waivers`)
+        .then((res) => setWaivers(res.data || []))
+        .catch(() => {});
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to excuse cycles");
+    } finally {
+      setWaivingCycles(false);
+    }
+  };
+
   const handleDownloadReceipt = async (publicId: string, slug: string) => {
     try {
       const response = await api.get(
@@ -704,6 +755,19 @@ function PlayerFeesTab() {
       .finally(() => setSyncingAccount(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blockingInstPlan?.publicId, account?.publicId, account?.status]);
+
+  // Waivers key off the fee account's publicId, not the player's — fetched once the
+  // account itself has loaded.
+  useEffect(() => {
+    if (!account?.publicId) {
+      setWaivers([]);
+      return;
+    }
+    api
+      .get(`/admin/fees/accounts/${account.publicId}/waivers`)
+      .then((res) => setWaivers(res.data || []))
+      .catch(() => setWaivers([]));
+  }, [account?.publicId]);
 
   if (loading) {
     return (
@@ -934,6 +998,14 @@ function PlayerFeesTab() {
           >
             <Clock size={15} /> Edit Last Paid
           </button>
+          {account.feePlan?.durationMonths != null && (
+            <button
+              onClick={() => setShowWaiveCyclesModal(true)}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white text-slate-700 border border-slate-200 rounded-lg font-medium hover:bg-slate-50 transition text-sm"
+            >
+              <XCircle size={15} /> Mark cycles as excused
+            </button>
+          )}
         </div>
       </div>
 
@@ -971,7 +1043,13 @@ function PlayerFeesTab() {
           .filter((p) => p.type !== "REVERSAL")
           .sort((a, b) => (b.paidOn > a.paidOn ? 1 : -1));
 
-        const totalCount = payments.length + instRows.length;
+        // Sorted into the timeline by periodEnd — the end of the excused window reads
+        // naturally alongside payments ordered by their own date.
+        const waiverRows = [...waivers].sort((a, b) =>
+          b.periodEnd > a.periodEnd ? 1 : -1,
+        );
+
+        const totalCount = payments.length + instRows.length + waiverRows.length;
         const hasAny = totalCount > 0;
 
         return (
@@ -1007,13 +1085,37 @@ function PlayerFeesTab() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {/* Merge and sort direct + instalment rows by date */}
+                  {/* Merge and sort direct + instalment + waiver rows by date */}
                   {[
                     ...directRows.map((p) => ({ type: "direct" as const, p, paidOn: p.paidOn })),
                     ...instRows.map((r) => ({ type: "inst" as const, r, paidOn: r.paidOn })),
+                    ...waiverRows.map((w) => ({ type: "waiver" as const, w, paidOn: w.periodEnd })),
                   ]
                     .sort((a, b) => (b.paidOn > a.paidOn ? 1 : -1))
                     .map((item) => {
+                      if (item.type === "waiver") {
+                        const w = item.w;
+                        return (
+                          <tr key={`waiver-${w.publicId}`} className="bg-amber-50/50">
+                            <td colSpan={isSuperAdmin ? 8 : 7} className="px-5 py-3">
+                              <div className="flex items-center gap-2 text-sm">
+                                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 flex-shrink-0">
+                                  Excused
+                                </span>
+                                <span className="text-slate-700">
+                                  {formatDate(w.periodStart)} – {formatDate(w.periodEnd)}
+                                </span>
+                                <span className="text-slate-400">·</span>
+                                <span className="font-semibold text-slate-800">
+                                  ₹{w.amountWaived.toLocaleString("en-IN")}
+                                </span>
+                                <span className="text-slate-400">·</span>
+                                <span className="italic text-slate-500">{w.reason}</span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      }
                       if (item.type === "inst") {
                         const r = item.r;
                         return (
@@ -1243,9 +1345,29 @@ function PlayerFeesTab() {
               {[
                 ...directRows.map((p) => ({ type: "direct" as const, p, paidOn: p.paidOn })),
                 ...instRows.map((r) => ({ type: "inst" as const, r, paidOn: r.paidOn })),
+                ...waiverRows.map((w) => ({ type: "waiver" as const, w, paidOn: w.periodEnd })),
               ]
                 .sort((a, b) => (b.paidOn > a.paidOn ? 1 : -1))
                 .map((item) => {
+                  if (item.type === "waiver") {
+                    const w = item.w;
+                    return (
+                      <div key={`waiver-${w.publicId}`} className="p-4 bg-amber-50/50">
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                            Excused
+                          </span>
+                          <span className="font-bold text-slate-900">
+                            ₹{w.amountWaived.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600">
+                          {formatDate(w.periodStart)} – {formatDate(w.periodEnd)}
+                        </p>
+                        <p className="text-xs italic text-slate-500 mt-1">{w.reason}</p>
+                      </div>
+                    );
+                  }
                   if (item.type === "inst") {
                     const r = item.r;
                     return (
@@ -1716,6 +1838,16 @@ function PlayerFeesTab() {
           onConfirm={() => performChangePlan(true)}
           onClose={() => setOverdueClearWarning(null)}
           loading={assigning}
+        />
+      )}
+
+      {/* ── MARK CYCLES AS EXCUSED MODAL ── */}
+      {showWaiveCyclesModal && account && (
+        <WaiveCyclesModal
+          defaultMonth={account.nextDueOn.slice(0, 7)}
+          onConfirm={handleWaiveCycles}
+          onClose={() => setShowWaiveCyclesModal(false)}
+          loading={waivingCycles}
         />
       )}
 
@@ -3255,6 +3387,91 @@ function ClearOverdueConfirmModal({
               className="flex-1 py-2.5 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition disabled:opacity-50"
             >
               {loading ? "Processing..." : "Clear and change plan"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// The deliberate, visible alternative to Change Plan's silent clearing — picking which
+// months are forgiven and why, instead of a status flip nobody can later reconstruct.
+function WaiveCyclesModal({
+  defaultMonth,
+  onConfirm,
+  onClose,
+  loading,
+}: {
+  defaultMonth: string;
+  onConfirm: (fromMonth: string, toMonth: string, reason: string) => void;
+  onClose: () => void;
+  loading: boolean;
+}) {
+  const [fromMonth, setFromMonth] = useState(defaultMonth);
+  const [toMonth, setToMonth] = useState(defaultMonth);
+  const [reason, setReason] = useState("");
+
+  const valid =
+    !!fromMonth && !!toMonth && toMonth >= fromMonth && reason.trim().length > 0;
+
+  return (
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center">
+      <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl w-full sm:max-w-md">
+        <div className="px-5 py-4 border-b bg-amber-50 rounded-t-2xl sm:rounded-t-xl">
+          <h3 className="font-bold text-base text-amber-900">
+            Mark cycles as excused
+          </h3>
+        </div>
+        <div className="p-5 space-y-4">
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Pick the months being excused. This does not record a payment — it
+            marks these cycles as forgiven, visibly, with a reason. They will
+            no longer count toward Cycles Behind or trigger fee reminders.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs font-medium text-slate-500">
+              From
+              <input
+                type="month"
+                value={fromMonth}
+                onChange={(e) => setFromMonth(e.target.value)}
+                className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block text-xs font-medium text-slate-500">
+              To
+              <input
+                type="month"
+                value={toMonth}
+                onChange={(e) => setToMonth(e.target.value)}
+                className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
+              />
+            </label>
+          </div>
+          <label className="block text-xs font-medium text-slate-500">
+            Reason (required)
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={2}
+              placeholder="e.g. Family hardship, approved by academy head"
+              className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm resize-none"
+            />
+          </label>
+          <div className="flex gap-2 pt-1 pb-1">
+            <button
+              onClick={onClose}
+              className="flex-1 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 transition"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => onConfirm(fromMonth, toMonth, reason.trim())}
+              disabled={loading || !valid}
+              className="flex-1 py-2.5 text-sm font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700 transition disabled:opacity-50"
+            >
+              {loading ? "Saving..." : "Mark as excused"}
             </button>
           </div>
         </div>

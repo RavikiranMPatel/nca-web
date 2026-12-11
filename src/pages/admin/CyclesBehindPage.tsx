@@ -13,6 +13,8 @@ type CyclesBehindRow = {
   amount: number;
   oldestUnpaidDueDate: string | null;
   playerActive: boolean;
+  excusedCycles: number;
+  excusedAmount: number;
 };
 
 function CyclesBehindTable({ rows }: { rows: CyclesBehindRow[] }) {
@@ -26,6 +28,7 @@ function CyclesBehindTable({ rows }: { rows: CyclesBehindRow[] }) {
             <th className="text-left px-4 py-3">Plan</th>
             <th className="text-right px-4 py-3">Cycles Behind</th>
             <th className="text-right px-4 py-3">Amount</th>
+            <th className="text-right px-4 py-3">Excused</th>
             <th className="text-left px-4 py-3">Oldest Unpaid Due</th>
           </tr>
         </thead>
@@ -42,6 +45,15 @@ function CyclesBehindTable({ rows }: { rows: CyclesBehindRow[] }) {
               </td>
               <td className="px-4 py-3 text-right text-slate-700">
                 ₹{r.amount.toLocaleString("en-IN")}
+              </td>
+              <td className="px-4 py-3 text-right">
+                {r.excusedCycles > 0 ? (
+                  <span className="text-amber-600 font-medium">
+                    {r.excusedCycles} (₹{r.excusedAmount.toLocaleString("en-IN")})
+                  </span>
+                ) : (
+                  <span className="text-slate-300">—</span>
+                )}
               </td>
               <td className="px-4 py-3 text-slate-500">
                 {formatDate(r.oldestUnpaidDueDate)}
@@ -83,6 +95,8 @@ export default function CyclesBehindPage() {
 
   const activeCycles = activeRows.reduce((s, r) => s + r.cyclesBehind, 0);
   const activeAmount = activeRows.reduce((s, r) => s + r.amount, 0);
+  const excusedCycles = activeRows.reduce((s, r) => s + r.excusedCycles, 0);
+  const excusedAmount = activeRows.reduce((s, r) => s + r.excusedAmount, 0);
   const inactiveCycles = inactiveRows.reduce((s, r) => s + r.cyclesBehind, 0);
   const inactiveAmount = inactiveRows.reduce((s, r) => s + r.amount, 0);
 
@@ -102,8 +116,16 @@ export default function CyclesBehindPage() {
               <h1 className="text-lg font-bold text-slate-800">Cycles Behind</h1>
               {!loading && (
                 <p className="text-xs text-slate-400">
-                  {activeCycles} cycles · {activeRows.length} players · ₹
+                  {activeCycles} behind
+                  {excusedCycles > 0 ? ` · ${excusedCycles} excused` : ""} ·{" "}
+                  {activeRows.length} players · ₹
                   {activeAmount.toLocaleString("en-IN")} missed
+                  {excusedCycles > 0 && (
+                    <span className="text-amber-600">
+                      {" "}
+                      (₹{excusedAmount.toLocaleString("en-IN")} waived)
+                    </span>
+                  )}
                 </p>
               )}
             </div>

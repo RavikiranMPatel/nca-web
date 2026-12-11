@@ -105,6 +105,25 @@ function getPlayerAgeGroup(
   return "Senior";
 }
 
+/**
+ * Additive, display-only — mirrors AgeGroupService.isInBand. The Eligible For filter
+ * above stays cumulative (squad selection depends on that, and a banded version of it
+ * was reverted once already); this answers a different question, "how many players are
+ * in this group and not already counted in a younger one", for the dropdown label only.
+ * groups is youngest-first, same order the backend serves it in.
+ */
+function isInBandForGroup(
+  dob: string | undefined,
+  groupValue: string,
+  groups: AgeGroupDef[],
+): boolean {
+  if (!isEligibleForGroup(dob, groupValue, groups)) return false;
+  const idx = groups.findIndex((g) => g.value === groupValue);
+  if (idx <= 0) return true; // youngest group: nothing younger to exclude
+  const nextYounger = groups[idx - 1];
+  return !isEligibleForGroup(dob, nextYounger.value, groups);
+}
+
 // Parent's number first — most players have no phone of their own, and a departed
 // player's own number is useless to call. Labeled so nobody dials a child's number
 // thinking it's the parent's. Same priority as BroadcastModal/FeeSummaryTable.
@@ -604,11 +623,13 @@ function PlayersListPage() {
   }, [search, statusFilter, professionFilter, ageGroupFilter, branchFilter]);
 
   // Cumulative by design: each group counts everyone eligible for it, so U-23 includes
-  // every younger player and the totals overlap. The dropdown labels them "eligible"
-  // rather than showing a band, which is what these numbers are not.
+  // every younger player and the totals overlap. "count" stays the filter's own number —
+  // bandCount is a second, display-only figure for "how many are in this group and not
+  // already counted in a younger one", shown alongside it, never replacing it.
   const ageGroupCounts = ageGroups.map((g) => ({
     ...g,
     count: players.filter((p) => isEligibleForGroup(p.dob, g.value, ageGroups)).length,
+    bandCount: players.filter((p) => isInBandForGroup(p.dob, g.value, ageGroups)).length,
   }));
 
   const getFilterLabel = (): string => {
@@ -1051,7 +1072,7 @@ function PlayersListPage() {
                 <option value="all">All Groups</option>
                 {ageGroupCounts.map((g) => (
                   <option key={g.value} value={g.value}>
-                    {g.label} — {g.count} eligible
+                    {g.label} — {g.count} eligible · {g.bandCount} in band
                   </option>
                 ))}
               </select>

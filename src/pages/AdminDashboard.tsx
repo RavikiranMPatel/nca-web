@@ -57,6 +57,8 @@ type DashboardSummary = {
   cyclesBehindInactiveCount: number;
   cyclesBehindInactivePlayers: number;
   cyclesBehindInactiveAmount: number;
+  cyclesBehindExcusedCount: number;
+  cyclesBehindExcusedAmount: number;
   pendingStatReviews: number;
 };
 
@@ -346,6 +348,8 @@ function AdminDashboard() {
             inactiveCycles={summary.cyclesBehindInactiveCount}
             inactivePlayers={summary.cyclesBehindInactivePlayers}
             inactiveAmount={summary.cyclesBehindInactiveAmount}
+            excusedCycles={summary.cyclesBehindExcusedCount}
+            excusedAmount={summary.cyclesBehindExcusedAmount}
             onClick={() => navigate("/admin/cycles-behind")}
           />
           {showCricketStats && summary.pendingStatReviews > 0 && (
