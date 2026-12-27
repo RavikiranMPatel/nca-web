@@ -98,6 +98,7 @@ function PlayerFeesTab() {
   const { fmt } = useCurrencyFormatter();
   const role = localStorage.getItem("userRole");
   const isSuperAdmin = role === "ROLE_SUPER_ADMIN";
+  const isAdminOrSuperAdmin = role === "ROLE_ADMIN" || role === "ROLE_SUPER_ADMIN";
   const [editDatePayment, setEditDatePayment] = useState<FeePayment | null>(
     null,
   );
@@ -688,7 +689,7 @@ function PlayerFeesTab() {
                     <th className="text-left px-5 py-3">Ref / Receipt</th>
                     <th className="text-left px-5 py-3">Send</th>
                     <th className="text-left px-5 py-3">Status</th>
-                    {isSuperAdmin && (
+                    {isAdminOrSuperAdmin && (
                       <th className="text-right px-5 py-3">Action</th>
                     )}
                   </tr>
@@ -803,21 +804,23 @@ function PlayerFeesTab() {
                                 </span>
                               )}
                             </td>
-                            {isSuperAdmin && (
+                            {isAdminOrSuperAdmin && (
                               <td className="px-5 py-3 text-right">
                                 {!reversal && (
                                   <div className="flex items-center gap-2 justify-end">
-                                    <button
-                                      onClick={() => {
-                                        setEditDatePayment(p);
-                                        setEditDateValue(
-                                          p.paidOn.split("T")[0],
-                                        );
-                                      }}
-                                      className="text-xs text-blue-500 hover:text-blue-700 font-medium hover:underline"
-                                    >
-                                      Edit Date
-                                    </button>
+                                    {isSuperAdmin && (
+                                      <button
+                                        onClick={() => {
+                                          setEditDatePayment(p);
+                                          setEditDateValue(
+                                            p.paidOn.split("T")[0],
+                                          );
+                                        }}
+                                        className="text-xs text-blue-500 hover:text-blue-700 font-medium hover:underline"
+                                      >
+                                        Edit Date
+                                      </button>
+                                    )}
                                     <button
                                       data-testid={`fee-reverse-desktop-${p.publicId}`}
                                       onClick={() => handleReverse(p.publicId)}
@@ -836,7 +839,7 @@ function PlayerFeesTab() {
                               className="bg-red-50/60"
                             >
                               <td
-                                colSpan={isSuperAdmin ? 8 : 7}
+                                colSpan={isAdminOrSuperAdmin ? 8 : 7}
                                 className="px-5 py-2"
                               >
                                 <div className="flex items-center gap-2 text-xs text-red-500">
@@ -977,17 +980,19 @@ function PlayerFeesTab() {
                                 <FileText size={12} /> PDF
                               </button>
                             </div>
-                            {isSuperAdmin && (
+                            {isAdminOrSuperAdmin && (
                               <div className="flex items-center gap-2">
-                                <button
-                                  onClick={() => {
-                                    setEditDatePayment(p);
-                                    setEditDateValue(p.paidOn.split("T")[0]);
-                                  }}
-                                  className="text-xs text-blue-500 font-medium"
-                                >
-                                  Edit Date
-                                </button>
+                                {isSuperAdmin && (
+                                  <button
+                                    onClick={() => {
+                                      setEditDatePayment(p);
+                                      setEditDateValue(p.paidOn.split("T")[0]);
+                                    }}
+                                    className="text-xs text-blue-500 font-medium"
+                                  >
+                                    Edit Date
+                                  </button>
+                                )}
                                 <button
                                   data-testid={`fee-reverse-mobile-${p.publicId}`}
                                   onClick={() => handleReverse(p.publicId)}
