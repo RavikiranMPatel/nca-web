@@ -58,6 +58,7 @@ const ACTION_LABELS: Record<string, string> = {
   FEE_PAYMENT_DATE_UPDATED: "Fee payment date updated",
   FEE_ACCOUNT_CREATED: "Fee account created",
   FEE_PLAN_CHANGED: "Fee plan changed",
+  FEE_PLAN_CHANGE_PENDING: "Fee plan change pending",
 };
 
 const ENTITY_TYPES = [

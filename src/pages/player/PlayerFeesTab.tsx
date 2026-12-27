@@ -40,6 +40,11 @@ type FeeAccount = {
   lastPaidOn: string | null;
   nextDueOn: string;
   status: "PAID" | "DUE" | "OVERDUE";
+  // A plan switch requested via Change Plan, held until the next payment's
+  // rollover applies it (FeePaymentService.markPaid) — null when no switch
+  // is pending. Backend already returns this (FeeAccountResponse.java);
+  // only now typed/rendered on this page.
+  pendingFeePlan?: FeePlan | null;
 };
 
 type FeePayment = {
@@ -607,6 +612,12 @@ function PlayerFeesTab() {
             </p>
           </div>
         </div>
+
+        {account.pendingFeePlan && (
+          <p className="text-xs text-amber-600 bg-amber-50 rounded-lg px-3 py-2 mb-4">
+            Takes effect at next renewal. The current cycle keeps its price and due date.
+          </p>
+        )}
 
         <div className="flex flex-col sm:flex-row gap-2">
           {account.status !== "PAID" ? (
