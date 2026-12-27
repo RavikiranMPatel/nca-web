@@ -13,6 +13,7 @@ import {
   CheckCircle,
   XCircle,
   GitBranch,
+  Trash2,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import {
@@ -38,6 +39,14 @@ function SummerCampList() {
 
   const { userRole } = useAuth();
   const isSuperAdmin = userRole === "ROLE_SUPER_ADMIN";
+
+  // Delete — route-level access to this whole page is already
+  // ADMIN/SUPER_ADMIN only (ProtectedRoute), so no extra in-component role
+  // check gates the button itself; it's just scoped to whoever can already
+  // reach this list.
+  const [confirmDeleteCamp, setConfirmDeleteCamp] = useState<SummerCamp | null>(null);
+  const [deleteConflict, setDeleteConflict] = useState<{ message: string; enrollmentCount: number } | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     loadCamps();
@@ -68,6 +77,46 @@ function SummerCampList() {
       console.error("Failed to load branches:", error);
     } finally {
       setLoadingBranches(false);
+    }
+  };
+
+  const openDeleteConfirm = (e: React.MouseEvent, camp: SummerCamp) => {
+    e.stopPropagation();
+    setDeleteConflict(null);
+    setConfirmDeleteCamp(camp);
+  };
+
+  const cancelDelete = () => {
+    setConfirmDeleteCamp(null);
+    setDeleteConflict(null);
+  };
+
+  // On a 409 (camp has enrollments), the dialog stays open and switches to
+  // showing the server's message + count — it does not close silently, and
+  // there is no "delete anyway" escape hatch (unlike match delete): a camp
+  // with any enrollment can never be deleted through this flow.
+  const confirmDelete = async () => {
+    if (!confirmDeleteCamp) return;
+    setDeleting(true);
+    try {
+      await summerCampService.deleteCamp(confirmDeleteCamp.publicId);
+      setCamps((prev) => prev.filter((c) => c.publicId !== confirmDeleteCamp.publicId));
+      toast.success("Camp deleted");
+      setConfirmDeleteCamp(null);
+      setDeleteConflict(null);
+    } catch (error: unknown) {
+      const response = (error as { response?: { status?: number; data?: { message?: string; enrollmentCount?: number } } })?.response;
+      const status = response?.status;
+      const count = response?.data?.enrollmentCount;
+      const message = response?.data?.message || "Failed to delete camp";
+      if (status === 409 && typeof count === "number") {
+        setDeleteConflict({ message, enrollmentCount: count });
+      } else {
+        toast.error(message);
+        setConfirmDeleteCamp(null);
+      }
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -418,22 +467,31 @@ function SummerCampList() {
                       )}
                     </div>
 
-                    <div
-                      className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                        camp.isActive
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {camp.isActive ? (
-                        <span className="flex items-center gap-1">
-                          <CheckCircle size={12} /> Active
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-1">
-                          <XCircle size={12} /> Inactive
-                        </span>
-                      )}
+                    <div className="flex items-center gap-2">
+                      <div
+                        className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                          camp.isActive
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {camp.isActive ? (
+                          <span className="flex items-center gap-1">
+                            <CheckCircle size={12} /> Active
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1">
+                            <XCircle size={12} /> Inactive
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        onClick={(e) => openDeleteConfirm(e, camp)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        title="Delete camp"
+                      >
+                        <Trash2 size={16} />
+                      </button>
                     </div>
                   </div>
 
@@ -502,6 +560,63 @@ function SummerCampList() {
           </div>
         )}
       </div>
+
+      {/* ── Delete confirmation ──────────────────────────────────────────── */}
+      {confirmDeleteCamp && !deleteConflict && (
+        <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-6">
+          <div className="w-full max-w-sm bg-white dark:bg-gray-900 rounded-2xl p-5 shadow-xl max-h-[90vh] overflow-y-auto">
+            <h3 className="text-base font-semibold text-gray-900 dark:text-white mb-2">
+              Delete "{confirmDeleteCamp.name}"?
+            </h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-5">
+              This cannot be undone.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={cancelDelete}
+                disabled={deleting}
+                className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-medium text-gray-600 dark:text-gray-400"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDelete}
+                disabled={deleting}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 text-white text-sm font-semibold active:scale-95 disabled:opacity-50"
+              >
+                {deleting ? "Deleting..." : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Delete conflict — camp has enrollments, stays open with the
+          server's message and count rather than closing silently ──────── */}
+      {confirmDeleteCamp && deleteConflict && (
+        <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-6">
+          <div className="w-full max-w-sm bg-white dark:bg-gray-900 rounded-2xl p-5 shadow-xl max-h-[90vh] overflow-y-auto">
+            <h3 className="text-base font-semibold text-gray-900 dark:text-white mb-2">
+              Can't delete this camp
+            </h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-2">
+              {deleteConflict.message}
+            </p>
+            <p className="text-sm text-gray-700 dark:text-gray-300 mb-5">
+              <span className="font-semibold">
+                {deleteConflict.enrollmentCount} enrollment{deleteConflict.enrollmentCount !== 1 ? "s" : ""}
+              </span>{" "}
+              {deleteConflict.enrollmentCount !== 1 ? "reference" : "references"} this camp.
+            </p>
+            <button
+              onClick={cancelDelete}
+              className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-gray-800 text-sm font-semibold text-gray-700 dark:text-gray-300"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
