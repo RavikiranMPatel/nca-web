@@ -23,6 +23,9 @@ export interface MerchandiseItem {
   sizeRank: number;
   label?: string | null;
   active: boolean;
+  /** True if any purchase or issue (voided included) exists for this item.
+   * Decides delete vs. deactivate — read this rather than guessing. */
+  hasHistory: boolean;
 }
 
 export interface MerchandiseStock {
@@ -140,12 +143,32 @@ export const merchandiseService = {
   getItems: async (): Promise<MerchandiseItem[]> =>
     (await api.get("/admin/merchandise/items")).data,
 
+  /** Deactivated items — the reactivation view. */
+  getInactiveItems: async (): Promise<MerchandiseItem[]> =>
+    (await api.get("/admin/merchandise/items/inactive")).data,
+
   createItem: async (
     itemType: ItemType,
     size: string,
     label?: string,
   ): Promise<MerchandiseItem> =>
     (await api.post("/admin/merchandise/items", { itemType, size, label })).data,
+
+  /** Label only — itemType and size are fixed after creation. */
+  updateItemLabel: async (
+    itemPublicId: string,
+    label: string,
+  ): Promise<MerchandiseItem> =>
+    (await api.put(`/admin/merchandise/items/${itemPublicId}`, { label })).data,
+
+  /** Hard-deletes if the item has no history, deactivates otherwise — the
+   * server decides; check hasHistory beforehand to show the right confirmation. */
+  deleteItem: async (itemPublicId: string): Promise<void> => {
+    await api.delete(`/admin/merchandise/items/${itemPublicId}`);
+  },
+
+  reactivateItem: async (itemPublicId: string): Promise<MerchandiseItem> =>
+    (await api.post(`/admin/merchandise/items/${itemPublicId}/reactivate`)).data,
 
   getStock: async (): Promise<MerchandiseStock[]> =>
     (await api.get("/admin/merchandise/stock")).data,

@@ -3,14 +3,18 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import {
   ArrowLeft,
+  Archive,
   Ban,
   Boxes,
   ChevronDown,
   History,
   PackagePlus,
+  Pencil,
   Plus,
+  RotateCcw,
   Search,
   Shirt,
+  Trash2,
   UserRound,
   X,
 } from "lucide-react";
@@ -22,6 +26,7 @@ import {
   merchandiseService,
   type ItemType,
   type MerchandiseIssue,
+  type MerchandiseItem,
   type MerchandiseRecipient,
   type MerchandiseStock,
 } from "../../api/merchandiseService";
@@ -72,7 +77,16 @@ function Modal({
 const fieldLabel =
   "block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide";
 const fieldInput =
-  "w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent";
+  "w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent min-h-11";
+// <select> needs its own class: WebKit renders a native <select> at its
+// intrinsic content height and ignores min-height on it, so on iOS the size
+// pickers below rendered at ~22px regardless of min-h-11 — measured with
+// Playwright's iPhone 14 (WebKit) emulation, not reproducible on Chromium.
+// An explicit height (not min-height) is what WebKit actually respects here.
+const fieldSelect = `${fieldInput} h-11`;
+// Every tappable control in this module meets the 44px minimum — min-h-11 is
+// 44px at the default rem size. Icon-only buttons add matching width.
+const tapButton = "min-h-11 min-w-11";
 
 // ─── Item chip: "T-Shirt L" / "Cap" ─────────────────────────────
 function ItemChip({
@@ -103,6 +117,7 @@ function MerchandisePage() {
   const [tab, setTab] = useState<Tab>("stock");
 
   const [stock, setStock] = useState<MerchandiseStock[]>([]);
+  const [items, setItems] = useState<MerchandiseItem[]>([]);
   const [issues, setIssues] = useState<MerchandiseIssue[]>([]);
   const [recipients, setRecipients] = useState<MerchandiseRecipient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -110,12 +125,14 @@ function MerchandisePage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [s, i, r] = await Promise.all([
+      const [s, it, i, r] = await Promise.all([
         merchandiseService.getStock(),
+        merchandiseService.getItems(),
         merchandiseService.getIssues(),
         merchandiseService.getRecipients(),
       ]);
       setStock(s);
+      setItems(it);
       setIssues(i);
       setRecipients(r);
     } catch (err) {
@@ -175,7 +192,7 @@ function MerchandisePage() {
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 ${tapButton} rounded-lg text-sm font-semibold transition-colors ${
               tab === key
                 ? "bg-white text-blue-700 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
@@ -187,7 +204,9 @@ function MerchandisePage() {
         ))}
       </div>
 
-      {tab === "stock" && <StockTab stock={stock} onChanged={load} />}
+      {tab === "stock" && (
+        <StockTab stock={stock} items={items} onChanged={load} />
+      )}
       {tab === "issue" && (
         <IssueTab
           stock={stock}
@@ -207,13 +226,23 @@ function MerchandisePage() {
 
 function StockTab({
   stock,
+  items,
   onChanged,
 }: {
   stock: MerchandiseStock[];
+  items: MerchandiseItem[];
   onChanged: () => Promise<void> | void;
 }) {
   const [showItem, setShowItem] = useState(false);
   const [purchaseFor, setPurchaseFor] = useState<MerchandiseStock | null>(null);
+  const [editItem, setEditItem] = useState<MerchandiseItem | null>(null);
+  const [deleteItem, setDeleteItem] = useState<MerchandiseItem | null>(null);
+  const [showDeactivated, setShowDeactivated] = useState(false);
+
+  const itemByPublicId = useMemo(
+    () => new Map(items.map((it) => [it.publicId, it])),
+    [items],
+  );
 
   return (
     <div className="space-y-4">
@@ -221,9 +250,16 @@ function StockTab({
         <button
           type="button"
           onClick={() => setShowItem(true)}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-sm"
+          className={`inline-flex items-center gap-2 px-3.5 rounded-lg bg-white border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-sm ${tapButton}`}
         >
           <Plus size={15} /> Add item
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowDeactivated(true)}
+          className={`inline-flex items-center gap-2 px-3.5 rounded-lg bg-white border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-sm ${tapButton}`}
+        >
+          <Archive size={15} /> Deactivated items
         </button>
       </div>
 
@@ -239,30 +275,54 @@ function StockTab({
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          {/* Mobile */}
+          {/* Mobile: cards */}
           <div className="md:hidden divide-y divide-slate-100">
-            {stock.map((s) => (
-              <div key={s.publicId} className="p-4">
-                <div className="flex items-center justify-between gap-3 mb-2">
-                  <ItemChip itemType={s.itemType} size={s.size} />
-                  <OnHandBadge value={s.onHand} />
+            {stock.map((s) => {
+              const item = itemByPublicId.get(s.publicId) ?? null;
+              return (
+                <div key={s.publicId} className="p-4">
+                  <div className="flex items-center justify-between gap-3 mb-2">
+                    <ItemChip itemType={s.itemType} size={s.size} />
+                    <OnHandBadge value={s.onHand} />
+                  </div>
+                  {s.label && (
+                    <p className="text-xs text-slate-500 mb-2">{s.label}</p>
+                  )}
+                  <div className="flex items-center gap-4 text-xs text-slate-500">
+                    <span>Purchased {s.purchased}</span>
+                    <span>Issued {s.issued}</span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPurchaseFor(s)}
+                      className={`inline-flex items-center justify-center gap-1.5 px-2 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 ${tapButton}`}
+                    >
+                      <PackagePlus size={14} /> Buy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!item}
+                      onClick={() => item && setEditItem(item)}
+                      className={`inline-flex items-center justify-center gap-1.5 px-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 disabled:opacity-50 ${tapButton}`}
+                    >
+                      <Pencil size={14} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!item}
+                      onClick={() => item && setDeleteItem(item)}
+                      className={`inline-flex items-center justify-center gap-1.5 px-2 rounded-lg bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 disabled:opacity-50 ${tapButton}`}
+                    >
+                      <Trash2 size={14} /> Remove
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-4 text-xs text-slate-500">
-                  <span>Purchased {s.purchased}</span>
-                  <span>Issued {s.issued}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPurchaseFor(s)}
-                  className="mt-3 w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100"
-                >
-                  <PackagePlus size={14} /> Record purchase
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
-          {/* Desktop */}
+          {/* Desktop: table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full">
               <thead className="bg-slate-50 border-b border-slate-200">
@@ -283,31 +343,61 @@ function StockTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {stock.map((s) => (
-                  <tr key={s.publicId} className="hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <ItemChip itemType={s.itemType} size={s.size} />
-                    </td>
-                    <td className="px-4 py-3 text-right text-sm text-slate-600">
-                      {s.purchased}
-                    </td>
-                    <td className="px-4 py-3 text-right text-sm text-slate-600">
-                      {s.issued}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <OnHandBadge value={s.onHand} />
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setPurchaseFor(s)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100"
-                      >
-                        <PackagePlus size={13} /> Purchase
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {stock.map((s) => {
+                  const item = itemByPublicId.get(s.publicId) ?? null;
+                  return (
+                    <tr key={s.publicId} className="hover:bg-slate-50">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <ItemChip itemType={s.itemType} size={s.size} />
+                          {s.label && (
+                            <span className="text-xs text-slate-400">
+                              {s.label}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right text-sm text-slate-600">
+                        {s.purchased}
+                      </td>
+                      <td className="px-4 py-3 text-right text-sm text-slate-600">
+                        {s.issued}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <OnHandBadge value={s.onHand} />
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5 justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setPurchaseFor(s)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100"
+                          >
+                            <PackagePlus size={13} /> Purchase
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!item}
+                            onClick={() => item && setEditItem(item)}
+                            aria-label="Edit label"
+                            className="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 disabled:opacity-50"
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!item}
+                            onClick={() => item && setDeleteItem(item)}
+                            aria-label="Delete or deactivate"
+                            className="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -331,6 +421,32 @@ function StockTab({
             setPurchaseFor(null);
             await onChanged();
           }}
+        />
+      )}
+      {editItem && (
+        <EditItemModal
+          item={editItem}
+          onClose={() => setEditItem(null)}
+          onSaved={async () => {
+            setEditItem(null);
+            await onChanged();
+          }}
+        />
+      )}
+      {deleteItem && (
+        <DeleteItemModal
+          item={deleteItem}
+          onClose={() => setDeleteItem(null)}
+          onDone={async () => {
+            setDeleteItem(null);
+            await onChanged();
+          }}
+        />
+      )}
+      {showDeactivated && (
+        <DeactivatedItemsModal
+          onClose={() => setShowDeactivated(false)}
+          onReactivated={onChanged}
         />
       )}
     </div>
@@ -396,7 +512,7 @@ function AddItemModal({
               key={t}
               type="button"
               onClick={() => setItemType(t)}
-              className={`px-3 py-2 rounded-lg text-sm font-semibold border transition-colors ${
+              className={`px-3 rounded-lg text-sm font-semibold border transition-colors ${tapButton} ${
                 itemType === t
                   ? "bg-blue-600 text-white border-blue-600"
                   : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
@@ -414,7 +530,7 @@ function AddItemModal({
           <select
             value={size}
             onChange={(e) => setSize(e.target.value)}
-            className={fieldInput}
+            className={fieldSelect}
           >
             {sizes.map((s) => (
               <option key={s} value={s}>
@@ -443,7 +559,7 @@ function AddItemModal({
         type="button"
         onClick={save}
         disabled={saving}
-        className="w-full px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+        className={`w-full px-4 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 ${tapButton}`}
       >
         {saving ? "Saving…" : "Add item"}
       </button>
@@ -550,10 +666,220 @@ function PurchaseModal({
         type="button"
         onClick={save}
         disabled={saving}
-        className="w-full px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+        className={`w-full px-4 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 ${tapButton}`}
       >
         {saving ? "Saving…" : "Record purchase"}
       </button>
+    </Modal>
+  );
+}
+
+function EditItemModal({
+  item,
+  onClose,
+  onSaved,
+}: {
+  item: MerchandiseItem;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [label, setLabel] = useState(item.label ?? "");
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await merchandiseService.updateItemLabel(item.publicId, label.trim());
+      toast.success("Item updated");
+      onSaved();
+    } catch (err) {
+      toast.error(apiMessage(err, "Failed to update item"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title={`Edit — ${itemLabel(item)}`} onClose={onClose}>
+      <div>
+        <label className={fieldLabel}>Item type</label>
+        <div className={`${fieldInput} bg-slate-50 text-slate-500 flex items-center`}>
+          {item.itemType === "CAP" ? "Cap" : "T-Shirt"}
+        </div>
+      </div>
+      {item.itemType === "TSHIRT" && (
+        <div>
+          <label className={fieldLabel}>Size</label>
+          <div className={`${fieldInput} bg-slate-50 text-slate-500 flex items-center`}>
+            {displaySize(item.size)}
+          </div>
+        </div>
+      )}
+      <p className="text-xs text-slate-500">
+        Item type and size are fixed once created. A mis-created item should
+        be deactivated and recreated correctly, not repointed — purchases and
+        issues already recorded against it would silently change what they
+        read as.
+      </p>
+
+      <div>
+        <label className={fieldLabel}>Label</label>
+        <input
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder={item.itemType === "CAP" ? "Cap" : `T-Shirt ${item.size}`}
+          className={fieldInput}
+        />
+      </div>
+
+      <button
+        type="button"
+        onClick={save}
+        disabled={saving}
+        className={`w-full px-4 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 ${tapButton}`}
+      >
+        {saving ? "Saving…" : "Save"}
+      </button>
+    </Modal>
+  );
+}
+
+function DeleteItemModal({
+  item,
+  onClose,
+  onDone,
+}: {
+  item: MerchandiseItem;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+
+  const confirm = async () => {
+    setSaving(true);
+    try {
+      await merchandiseService.deleteItem(item.publicId);
+      toast.success(
+        item.hasHistory ? "Item deactivated" : "Item permanently removed",
+      );
+      onDone();
+    } catch (err) {
+      toast.error(apiMessage(err, "Failed to remove item"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={item.hasHistory ? "Deactivate item" : "Delete item"}
+      onClose={onClose}
+    >
+      <p className="text-sm text-slate-700">
+        <span className="font-semibold">{itemLabel(item)}</span>
+        {item.hasHistory
+          ? " has history and will be kept in reports. It will be hidden from new issues."
+          : " has never been restocked or issued. It will be permanently removed."}
+      </p>
+      {!item.hasHistory && (
+        <p className="text-xs text-red-600 font-medium">
+          This cannot be undone.
+        </p>
+      )}
+      {item.hasHistory && (
+        <p className="text-xs text-slate-500">
+          You can reactivate it later from "Deactivated items" on this tab.
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={confirm}
+        disabled={saving}
+        className={`w-full px-4 rounded-lg text-white text-sm font-semibold disabled:opacity-50 ${tapButton} ${
+          item.hasHistory
+            ? "bg-amber-600 hover:bg-amber-700"
+            : "bg-red-600 hover:bg-red-700"
+        }`}
+      >
+        {saving
+          ? "Working…"
+          : item.hasHistory
+            ? "Deactivate"
+            : "Delete permanently"}
+      </button>
+    </Modal>
+  );
+}
+
+function DeactivatedItemsModal({
+  onClose,
+  onReactivated,
+}: {
+  onClose: () => void;
+  onReactivated: () => Promise<void> | void;
+}) {
+  const [inactive, setInactive] = useState<MerchandiseItem[] | null>(null);
+  const [reactivating, setReactivating] = useState<string | null>(null);
+
+  useEffect(() => {
+    merchandiseService
+      .getInactiveItems()
+      .then(setInactive)
+      .catch(() => setInactive([]));
+  }, []);
+
+  const reactivate = async (item: MerchandiseItem) => {
+    setReactivating(item.publicId);
+    try {
+      await merchandiseService.reactivateItem(item.publicId);
+      toast.success(`${itemLabel(item)} reactivated`);
+      setInactive((prev) =>
+        (prev ?? []).filter((i) => i.publicId !== item.publicId),
+      );
+      await onReactivated();
+    } catch (err) {
+      toast.error(apiMessage(err, "Failed to reactivate"));
+    } finally {
+      setReactivating(null);
+    }
+  };
+
+  return (
+    <Modal title="Deactivated items" onClose={onClose}>
+      {inactive === null ? (
+        <p className="text-sm text-slate-500 text-center py-6">Loading…</p>
+      ) : inactive.length === 0 ? (
+        <p className="text-sm text-slate-500 text-center py-6">
+          No deactivated items.
+        </p>
+      ) : (
+        <div className="divide-y divide-slate-100 -mx-5 -my-4">
+          {inactive.map((item) => (
+            <div
+              key={item.publicId}
+              className="flex items-center justify-between gap-3 px-5 py-3"
+            >
+              <div className="min-w-0">
+                <ItemChip itemType={item.itemType} size={item.size} />
+                {item.label && (
+                  <p className="text-xs text-slate-500 mt-1 truncate">
+                    {item.label}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={reactivating === item.publicId}
+                onClick={() => reactivate(item)}
+                className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 disabled:opacity-50 ${tapButton}`}
+              >
+                <RotateCcw size={13} />
+                {reactivating === item.publicId ? "…" : "Reactivate"}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </Modal>
   );
 }
@@ -653,7 +979,7 @@ function IssueTab({
               key={key}
               type="button"
               onClick={() => setMode(key)}
-              className={`inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold border transition-colors ${
+              className={`inline-flex items-center justify-center gap-2 px-3 rounded-lg text-sm font-semibold border transition-colors ${tapButton} ${
                 mode === key
                   ? "bg-blue-600 text-white border-blue-600"
                   : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
@@ -692,7 +1018,7 @@ function IssueTab({
               <button
                 type="button"
                 onClick={() => setPlayer(null)}
-                className="text-xs font-semibold text-blue-700 hover:underline"
+                className={`px-2 inline-flex items-center justify-center text-xs font-semibold text-blue-700 hover:underline ${tapButton}`}
               >
                 Change
               </button>
@@ -722,7 +1048,7 @@ function IssueTab({
                       key={r.publicId}
                       type="button"
                       onClick={() => setPlayer(r)}
-                      className="w-full flex items-center gap-3 p-2.5 hover:bg-slate-50 text-left"
+                      className={`w-full flex items-center gap-3 p-2.5 hover:bg-slate-50 text-left ${tapButton}`}
                     >
                       <PlayerAvatar
                         displayName={r.displayName}
@@ -761,7 +1087,7 @@ function IssueTab({
         <select
           value={itemPublicId}
           onChange={(e) => setItemPublicId(e.target.value)}
-          className={fieldInput}
+          className={fieldSelect}
         >
           <option value="">Select item…</option>
           {stock.map((s) => (
@@ -814,7 +1140,7 @@ function IssueTab({
         type="button"
         onClick={save}
         disabled={saving}
-        className="w-full px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+        className={`w-full px-4 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 ${tapButton}`}
       >
         {saving ? "Issuing…" : "Issue"}
       </button>
@@ -1000,7 +1326,118 @@ function HistoryTab({
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile: cards — a wide recipient/items/total/date/issues row has no
+            way to reflow at 380px, so it's a stacked card here instead. */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filtered.map((g) => {
+            const isOpen = expanded.has(g.key);
+            return (
+              <div key={g.key}>
+                <button
+                  type="button"
+                  onClick={() => toggle(g.key)}
+                  className={`w-full text-left p-4 hover:bg-slate-50 ${tapButton}`}
+                >
+                  <div className="flex items-center gap-2.5 mb-2">
+                    <GroupAvatar group={g} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-800 truncate">
+                        {g.name}
+                      </p>
+                      {g.recipientType === "OTHER" && (
+                        <span className="text-[10px] font-bold text-slate-500">
+                          NON-PLAYER
+                        </span>
+                      )}
+                    </div>
+                    <ChevronDown
+                      size={16}
+                      className={`flex-shrink-0 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                    {g.items.length === 0 ? (
+                      <span className="text-xs text-slate-400 italic">
+                        all voided
+                      </span>
+                    ) : (
+                      g.items.map((it) => (
+                        <ItemChip
+                          key={`${it.itemType}-${it.size}`}
+                          itemType={it.itemType}
+                          size={it.size}
+                          count={it.quantity}
+                        />
+                      ))
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-slate-500">
+                    <span>Last issued {formatDate(g.lastIssuedDate)}</span>
+                    <span className="inline-flex items-center gap-2">
+                      {g.voidedCount > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">
+                          <Ban size={10} /> {g.voidedCount}
+                        </span>
+                      )}
+                      <span className="font-semibold text-slate-700">
+                        {g.totalLive} total
+                      </span>
+                    </span>
+                  </div>
+                </button>
+
+                {isOpen && (
+                  <div className="px-4 pb-4 bg-slate-50/60">
+                    <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
+                      {g.issues.map((i) => (
+                        <div key={i.publicId} className="p-3 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <ItemChip
+                              itemType={i.itemType}
+                              size={i.size}
+                              count={i.quantity}
+                            />
+                            {i.voided ? (
+                              <span className="flex-shrink-0 inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-full bg-red-100 text-red-700">
+                                <Ban size={11} /> VOIDED
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setVoidTarget(i)}
+                                className={`flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 ${tapButton}`}
+                              >
+                                <Ban size={13} /> Void
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-500">
+                            {formatDate(i.issuedDate)}
+                          </p>
+                          {i.voided ? (
+                            <p className="text-xs text-red-600 font-medium break-words">
+                              Voided: {i.voidReason}
+                              {i.voidedBy ? ` — ${i.voidedBy}` : ""}
+                            </p>
+                          ) : (
+                            i.notes && (
+                              <p className="text-xs text-slate-500 break-words">
+                                {i.notes}
+                              </p>
+                            )
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop: table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full">
             <thead className="bg-slate-50 border-b border-slate-200">
               <tr>
@@ -1126,7 +1563,7 @@ function HistoryTab({
                                       e.stopPropagation();
                                       setVoidTarget(i);
                                     }}
-                                    className="flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50"
+                                    className={`flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 ${tapButton}`}
                                   >
                                     <Ban size={13} /> Void
                                   </button>
@@ -1236,7 +1673,7 @@ function VoidModal({
         type="button"
         onClick={save}
         disabled={saving}
-        className="w-full px-4 py-2.5 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-50"
+        className={`w-full px-4 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-50 ${tapButton}`}
       >
         {saving ? "Voiding…" : "Void issue"}
       </button>
