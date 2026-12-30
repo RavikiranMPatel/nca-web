@@ -359,32 +359,25 @@ function AttendancePage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 mt-1 ml-6">
-            <button
-              onClick={() => {
-                const input = document.getElementById(
-                  "attendance-date-picker",
-                ) as HTMLInputElement;
-                if (input.showPicker) {
-                  input.showPicker();
-                } else {
-                  input.click(); // fallback for older mobile browsers
-                }
-              }}
-              className="inline-flex items-center gap-2 px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded-full transition cursor-pointer"
-            >
+          <div className="relative inline-flex items-center justify-center min-h-11 min-w-11 mt-1 ml-6">
+            {/* Decorative — the real tap target is the date input stacked on top,
+                so the native picker opens from a direct tap with no JS trigger
+                (showPicker()/click() on a 0x0 hidden input is unreliable on
+                mobile browsers). */}
+            <div className="pointer-events-none inline-flex items-center gap-2 px-3 py-1.5 bg-gray-100 rounded-full">
               <Calendar size={13} className="text-gray-500 flex-shrink-0" />
               <span className="text-xs font-semibold text-gray-700">
                 {formatDate(selectedDate)}
               </span>
-            </button>
+            </div>
             <input
               id="attendance-date-picker"
               type="date"
               value={selectedDate}
               max={todayStr}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="w-0 h-0 opacity-0 absolute pointer-events-none"
+              aria-label="Select attendance date"
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
             />
           </div>
 
