@@ -34,14 +34,15 @@ function PlayerOverviewPage() {
   /* ================= ACTIVE TAB ================= */
   const activeTab = location.pathname.includes("/stats")
     ? "Stats"
-    // : location.pathname.includes("/analysis") ? "Analysis" // disabled 2026-07-30
-    : location.pathname.includes("/attendance-report")
-      ? "Attendance"
-      : location.pathname.includes("/fees")
-        ? "Fees"
-        // : location.pathname.includes("/media") ? "Media"       // disabled 2026-07-31
-        // : location.pathname.includes("/coaching") ? "Coaching" // disabled 2026-07-31
-        : "Info";
+    : location.pathname.includes("/analysis")
+      ? "Analysis"
+      : location.pathname.includes("/attendance-report")
+        ? "Attendance"
+        : location.pathname.includes("/fees")
+          ? "Fees"
+          // : location.pathname.includes("/media") ? "Media"       // disabled 2026-07-31
+          // : location.pathname.includes("/coaching") ? "Coaching" // disabled 2026-07-31
+          : "Info";
 
   const handleUpdateClick = () => {
     navigate(`/admin/players/${playerPublicId}/edit`);
@@ -112,7 +113,6 @@ function PlayerOverviewPage() {
               Stats
             </TabButton>
 
-            {/* Analysis tab disabled 2026-07-30 — hidden pending redesign
             <TabButton
               active={activeTab === "Analysis"}
               onClick={() =>
@@ -121,7 +121,6 @@ function PlayerOverviewPage() {
             >
               Analysis
             </TabButton>
-            */}
 
             {isSuperAdmin && (
               <TabButton

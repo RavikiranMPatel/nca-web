@@ -20,6 +20,7 @@ import {
   XCircle,
   Clock,
   AlertTriangle,
+  AlertCircle,
   Image,
   UserPlus,
   List,
@@ -28,6 +29,8 @@ import {
   MessageCircle,
   Shirt,
   History,
+  CalendarDays,
+  X,
 } from "lucide-react";
 import StatCard from "../components/StatCard";
 import CyclesBehindCard from "../components/CyclesBehindCard";
@@ -51,6 +54,10 @@ type DashboardSummary = {
   todayAbsent: number;
   feesDueToday: number;
   overdueFees: number;
+  monthlyFeeStudents: number;
+  yearlyFeeStudents: number;
+  otherFeePlanStudents: number;
+  noFeePlanStudents: number;
   cyclesBehindCount: number;
   cyclesBehindPlayers: number;
   cyclesBehindAmount: number;
@@ -159,6 +166,54 @@ function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showBroadcast, setShowBroadcast] = useState(false);
+
+  // Fee-plan drill-downs — Monthly/Yearly/Other/No-Plan all share one modal
+  // and one fetch path, just pointed at a different endpoint, so the four
+  // cards can't drift into four different list behaviors.
+  type FeePlanDrillDownKind = "monthly" | "yearly" | "other" | "no-plan";
+  const FEE_DRILL_DOWN: Record<
+    FeePlanDrillDownKind,
+    { endpoint: string; title: string; emptyMessage: string }
+  > = {
+    monthly: {
+      endpoint: "/admin/dashboard/monthly-fee-players",
+      title: "Monthly Fee Students",
+      emptyMessage: "No active students on a monthly plan right now.",
+    },
+    yearly: {
+      endpoint: "/admin/dashboard/yearly-fee-players",
+      title: "Yearly Fee Students",
+      emptyMessage: "No active students on a yearly plan right now.",
+    },
+    other: {
+      endpoint: "/admin/dashboard/other-fee-plan-players",
+      title: "Other Fee Plans",
+      emptyMessage: "No active students on another plan type right now.",
+    },
+    "no-plan": {
+      endpoint: "/admin/dashboard/no-fee-plan-players",
+      title: "Players With No Fee Plan",
+      emptyMessage: "Every real student is on a fee plan.",
+    },
+  };
+
+  const [drillDownKind, setDrillDownKind] = useState<FeePlanDrillDownKind | null>(null);
+  const [drillDownPlayers, setDrillDownPlayers] = useState<
+    { publicId: string; displayName: string; batch: string; planName: string | null }[] | null
+  >(null);
+  const [loadingDrillDown, setLoadingDrillDown] = useState(false);
+
+  const openDrillDown = (kind: FeePlanDrillDownKind) => {
+    setDrillDownKind(kind);
+    setDrillDownPlayers(null);
+    setLoadingDrillDown(true);
+    api
+      .get(FEE_DRILL_DOWN[kind].endpoint)
+      .then((res) => setDrillDownPlayers(res.data))
+      .catch(() => setDrillDownPlayers([]))
+      .finally(() => setLoadingDrillDown(false));
+  };
+
   const role = localStorage.getItem("userRole");
   const isSuperAdmin = role === "ROLE_SUPER_ADMIN";
 
@@ -340,6 +395,34 @@ function AdminDashboard() {
             icon={AlertTriangle}
             color="red"
             onClick={() => navigate("/admin/fees-due?status=OVERDUE")}
+          />
+          <StatCard
+            label="Monthly Fee Students"
+            value={summary.monthlyFeeStudents}
+            icon={Calendar}
+            color="blue"
+            onClick={() => openDrillDown("monthly")}
+          />
+          <StatCard
+            label="Yearly Fee Students"
+            value={summary.yearlyFeeStudents}
+            icon={CalendarDays}
+            color="green"
+            onClick={() => openDrillDown("yearly")}
+          />
+          <StatCard
+            label="Other Fee Plans"
+            value={summary.otherFeePlanStudents}
+            icon={Calendar}
+            color="orange"
+            onClick={() => openDrillDown("other")}
+          />
+          <StatCard
+            label="No Fee Plan"
+            value={summary.noFeePlanStudents}
+            icon={AlertCircle}
+            color={summary.noFeePlanStudents > 0 ? "red" : "green"}
+            onClick={() => openDrillDown("no-plan")}
           />
           <CyclesBehindCard
             cycles={summary.cyclesBehindCount}
@@ -622,6 +705,75 @@ function AdminDashboard() {
 
       {showBroadcast && (
         <BroadcastModal onClose={() => setShowBroadcast(false)} />
+      )}
+
+      {/* ── FEE PLAN DRILL-DOWN ── shared by Monthly/Yearly/Other/No-Plan —
+          Real students only in every one (GUEST/one-on-one placeholder records
+          never carry a fee account by construction, so they're excluded the
+          same way each card's own count excludes them). An empty list says so
+          plainly instead of looking broken. */}
+      {drillDownKind && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[80vh] flex flex-col">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 flex-shrink-0">
+              <h3 className="font-semibold text-gray-900">
+                {FEE_DRILL_DOWN[drillDownKind].title}
+              </h3>
+              <button
+                onClick={() => setDrillDownKind(null)}
+                className="text-gray-400 hover:text-gray-600 transition p-1"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto">
+              {loadingDrillDown && (
+                <p className="text-sm text-gray-400 text-center py-6">Loading…</p>
+              )}
+
+              {!loadingDrillDown && drillDownPlayers?.length === 0 && (
+                <div className="text-center py-8">
+                  <CheckCircle className="mx-auto text-green-500 mb-2" size={32} />
+                  <p className="text-sm font-medium text-gray-700">
+                    {FEE_DRILL_DOWN[drillDownKind].emptyMessage}
+                  </p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Nothing to show here right now.
+                  </p>
+                </div>
+              )}
+
+              {!loadingDrillDown && drillDownPlayers && drillDownPlayers.length > 0 && (
+                <div className="space-y-2">
+                  {drillDownPlayers.map((p) => (
+                    <div
+                      key={p.publicId}
+                      className="flex items-center justify-between gap-2 border border-gray-100 rounded-lg px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-gray-800 truncate">
+                          {p.displayName}
+                        </p>
+                        <p className="text-xs text-gray-400 truncate">
+                          {p.publicId}
+                          {p.planName ? ` · ${p.planName}` : ""}
+                          {p.batch ? ` · ${p.batch}` : ""}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => navigate(`/admin/players/${p.publicId}`)}
+                        className="flex-shrink-0 text-xs font-medium text-blue-600 hover:text-blue-700"
+                      >
+                        View
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

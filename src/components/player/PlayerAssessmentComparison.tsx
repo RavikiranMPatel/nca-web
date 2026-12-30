@@ -9,11 +9,24 @@ import type {
 
 // ─── CONSTANTS ───────────────────────────────────────────
 
-const RATING_ORDER: Record<string, number> = {
+export const RATING_ORDER: Record<string, number> = {
   NEEDS_WORK: 1,
   DEVELOPING: 2,
   GOOD: 3,
   EXCELLENT: 4,
+};
+
+// Category key -> the PlayerAssessmentResponse field it lives under. Shared by
+// the tab list below, getRows' diff, and anything outside this file that wants
+// the same per-category breakdown (PlayerAnalysisPage's snapshot card and
+// sparklines) — one map, so a category can't drift from what Compare itself
+// recognizes.
+export const CATEGORY_DATA_KEYS: Record<string, string> = {
+  cricket: "cricketSkills",
+  fielding: "fielding",
+  fitness: "fitness",
+  diet: "diet",
+  mental: "mental",
 };
 
 const RATING_CONFIG: Record<
@@ -62,6 +75,7 @@ const OVERALL_CONFIG: Record<string, { card: string; text: string }> = {
 
 const TABS = [
   { key: "cricket", label: "Cricket", icon: "🏏" },
+  { key: "fielding", label: "Fielding", icon: "🥊" },
   { key: "fitness", label: "Fitness", icon: "💪" },
   { key: "diet", label: "Diet", icon: "🍎" },
   { key: "mental", label: "Mental", icon: "🧠" },
@@ -86,7 +100,7 @@ function formatDate(d: string) {
   });
 }
 
-function extractSkills(data: Record<string, any> | undefined, prefix: string) {
+export function extractSkills(data: Record<string, any> | undefined, prefix: string) {
   if (!data) return [];
   const results: { key: string; label: string; entry: SkillEntry }[] = [];
 
@@ -129,6 +143,58 @@ function extractSkills(data: Record<string, any> | undefined, prefix: string) {
     }
   }
   return results;
+}
+
+/**
+ * Same diff this component computes per-tab in getRows, but summed across all
+ * five categories — the one number PlayerAnalysisPage's delta pill needs
+ * ("↑2 · =1 · ↓1 since last assessment") without duplicating the comparison
+ * logic itself.
+ */
+export function diffAssessments(
+  left: PlayerAssessmentResponse,
+  right: PlayerAssessmentResponse,
+): { improved: number; same: number; declined: number; total: number } {
+  let improved = 0;
+  let same = 0;
+  let declined = 0;
+
+  for (const [category, dataKey] of Object.entries(CATEGORY_DATA_KEYS)) {
+    const ls = extractSkills((left as any)[dataKey], category);
+    const rs = extractSkills((right as any)[dataKey], category);
+    const lm = new Map(ls.map((s) => [s.key, s.entry]));
+    const rm = new Map(rs.map((s) => [s.key, s.entry]));
+    const allKeys = new Set([...lm.keys(), ...rm.keys()]);
+    for (const key of allKeys) {
+      const diff =
+        (RATING_ORDER[rm.get(key)?.rating || ""] || 0) -
+        (RATING_ORDER[lm.get(key)?.rating || ""] || 0);
+      if (diff > 0) improved++;
+      else if (diff < 0) declined++;
+      else same++;
+    }
+  }
+
+  return { improved, same, declined, total: improved + same + declined };
+}
+
+/**
+ * One category's rating for a single assessment, averaged across every rated
+ * skill in it — the per-point value a sparkline plots. Null when the category
+ * has no rated skills in this assessment, so the caller can skip the point
+ * rather than plotting a false zero.
+ */
+export function categoryAverageRating(
+  assessment: PlayerAssessmentResponse,
+  category: string,
+): number | null {
+  const dataKey = CATEGORY_DATA_KEYS[category];
+  const skills = extractSkills((assessment as any)[dataKey], category);
+  const rated = skills
+    .map((s) => RATING_ORDER[s.entry.rating || ""])
+    .filter((v): v is number => !!v);
+  if (rated.length === 0) return null;
+  return rated.reduce((a, b) => a + b, 0) / rated.length;
 }
 
 function getRatingLabel(r?: string) {
@@ -311,14 +377,8 @@ export default function PlayerAssessmentComparison({
 
   const getRows = (tab: string) => {
     if (!leftData || !rightData) return [];
-    const keyMap: Record<string, string> = {
-      cricket: "cricketSkills",
-      fitness: "fitness",
-      diet: "diet",
-      mental: "mental",
-    };
-    const ls = extractSkills((leftData as any)[keyMap[tab]], tab);
-    const rs = extractSkills((rightData as any)[keyMap[tab]], tab);
+    const ls = extractSkills((leftData as any)[CATEGORY_DATA_KEYS[tab]], tab);
+    const rs = extractSkills((rightData as any)[CATEGORY_DATA_KEYS[tab]], tab);
     const allKeys = new Map<string, string>();
     ls.forEach((s) => allKeys.set(s.key, s.label));
     rs.forEach((s) => allKeys.set(s.key, s.label));

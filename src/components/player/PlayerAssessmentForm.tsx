@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { toast } from "react-hot-toast";
 import { Save } from "lucide-react";
+import { todayLocalIso } from "../../utils/date";
 import { playerAssessmentService } from "../../api/playerService/playerAssessmentService.ts";
 import type {
   PlayerAssessmentRequest,
@@ -359,9 +360,7 @@ function PlayerAssessmentForm({
   const isEdit = !!assessmentPublicId;
 
   // Metadata
-  const [assessmentDate, setAssessmentDate] = useState(
-    new Date().toISOString().split("T")[0],
-  );
+  const [assessmentDate, setAssessmentDate] = useState(todayLocalIso());
   const [assessmentType, setAssessmentType] = useState<AssessmentType>(
     isFollowUp ? "FOLLOW_UP" : "MONTHLY",
   );
@@ -434,7 +433,7 @@ function PlayerAssessmentForm({
       const data = await playerAssessmentService.getLatest(playerPublicId);
       setParentPublicId(data.publicId);
       populateForm(data);
-      setAssessmentDate(new Date().toISOString().split("T")[0]);
+      setAssessmentDate(todayLocalIso());
       setAssessmentType("FOLLOW_UP");
     } catch (error) {
       // No previous assessment - just start fresh

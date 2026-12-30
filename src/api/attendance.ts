@@ -53,6 +53,77 @@ export const fetchPlayerAttendanceSummary = async (playerId: string) => {
   return res.data;
 };
 
+// Mirrors backend PlayerBatchAttendanceReportDTO — one player, one date range,
+// sectioned by batch rather than blended into one average.
+export type BatchColumn = {
+  batchPublicId: string;
+  batchName: string;
+  sessionsHeld: number;
+  present: number;
+  absent: number;
+  percentage: number;
+  currentStreak: number;
+  currentStreakType: "PRESENT" | "ABSENT" | "NONE";
+  longestPresentStreak: number;
+};
+
+export type DayRow = {
+  date: string;
+  cellStatus: Record<string, "PRESENT" | "ABSENT" | "OVERRIDDEN" | "NO_SESSION">;
+};
+
+export type PlayerBatchAttendanceReport = {
+  playerPublicId: string;
+  displayName: string;
+  excludeFromAttendance: boolean;
+  rangeStart: string;
+  rangeEnd: string;
+  rangeLabel: string;
+  totalDistinctDays: number;
+  totalSessions: number;
+  totalPresent: number;
+  totalAbsent: number;
+  overallPercentage: number;
+  batches: BatchColumn[];
+  days: DayRow[];
+};
+
+export async function fetchPlayerBatchAttendanceReport(
+  playerPublicId: string,
+  start: string,
+  end: string,
+  rangeLabel: string,
+): Promise<PlayerBatchAttendanceReport> {
+  const res = await api.get(
+    `/admin/players/${playerPublicId}/attendance/report/range`,
+    { params: { start, end, rangeLabel } },
+  );
+  return res.data;
+}
+
+export type AttendanceEmailRange = {
+  start: string;
+  end: string;
+  rangeLabel: string;
+};
+
+/**
+ * Emails the attendance report for one or more ranges (This Month, Last Month,
+ * or both) to recipientEmail, or the parent address on file when omitted.
+ * SUPER_ADMIN only — the backend refuses anyone else with a 403.
+ */
+export async function emailPlayerAttendanceReport(
+  playerPublicId: string,
+  ranges: AttendanceEmailRange[],
+  recipientEmail?: string,
+): Promise<{ message: string; sentTo: string }> {
+  const res = await api.post(
+    `/admin/players/${playerPublicId}/attendance/report/email`,
+    { recipientEmail: recipientEmail || undefined, ranges },
+  );
+  return res.data;
+}
+
 export type GroupedDay<T> = {
   date: string;
   sessions: T[];

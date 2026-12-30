@@ -8,6 +8,10 @@ import {
 import type { Batch } from "../../types/batch.types";
 import type { PlayerFormData } from "../../api/playerService/playerService";
 import type { Branch } from "../../api/branch.api";
+import {
+  BOWLING_STYLE_OPTIONS,
+  LEGACY_BOWLING_STYLE_LABELS,
+} from "../../utils/bowlingStyle";
 
 type FeePlanOption = {
   publicId: string;
@@ -688,11 +692,19 @@ function PlayerForm({
               className={inputCls()}
             >
               <option value="">Select Style</option>
-              <option value="RIGHT_ARM_FAST">Right-arm Fast</option>
-              <option value="LEFT_ARM_FAST">Left-arm Fast</option>
-              <option value="RIGHT_ARM_SPIN">Right-arm Spin</option>
-              <option value="LEFT_ARM_SPIN">Left-arm Spin</option>
-              <option value="NONE">Not a Bowler</option>
+              {BOWLING_STYLE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+              {/* Legacy value preserved only when it's already this player's saved
+                  style — not offered for a new selection, since off-spin vs
+                  leg-spin can't be recovered from "Right-arm Spin" after the fact. */}
+              {formData.bowlingStyle && formData.bowlingStyle in LEGACY_BOWLING_STYLE_LABELS && (
+                <option value={formData.bowlingStyle}>
+                  {LEGACY_BOWLING_STYLE_LABELS[formData.bowlingStyle]}
+                </option>
+              )}
             </select>
           </Field>
 

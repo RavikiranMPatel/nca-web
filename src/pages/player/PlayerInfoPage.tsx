@@ -7,6 +7,7 @@ import { togglePlayerStatus } from "../../api/playerService/playerService";
 import PlayerStatusToggleModal from "../../components/player/PlayerStatusToggleModal";
 import { getImageUrl } from "../../utils/imageUrl";
 import { formatDateOrDash } from "../../utils/date";
+import { formatBowlingStyle } from "../../utils/bowlingStyle";
 
 type PlayerInfo = {
   displayName: string;
@@ -446,7 +447,7 @@ function PlayerInfoPage() {
         <Field label="KSCA ID" value={player.kscaId} />
         <Field label="Skill Level" value={player.skillLevel} />
         <Field label="Batting Style" value={player.battingStyle} />
-        <Field label="Bowling Style" value={player.bowlingStyle} />
+        <Field label="Bowling Style" value={formatBowlingStyle(player.bowlingStyle)} />
         <Field
           label="Previous Representation"
           value={player.previousRepresentation}

@@ -206,6 +206,23 @@ export const playerAssessmentService = {
     );
     return response.data;
   },
+
+  /**
+   * Email this player's analysis report to recipientEmail, or to the parent
+   * address on file when omitted. A recipientEmail that differs from what's on
+   * file is saved to the player record as part of sending.
+   * SUPER_ADMIN only — the backend refuses anyone else with a 403.
+   */
+  emailReport: async (
+    playerPublicId: string,
+    recipientEmail?: string,
+  ): Promise<{ message: string; sentTo: string }> => {
+    const response = await api.post(
+      `/admin/players/${playerPublicId}/assessments/email-report`,
+      { recipientEmail: recipientEmail || undefined },
+    );
+    return response.data;
+  },
 };
 
 export default playerAssessmentService;

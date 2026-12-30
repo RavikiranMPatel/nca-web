@@ -49,7 +49,7 @@ import SummerCampConversion from "./pages/summercamp/SummerCampConversion";
 import SummerCampAttendance from "./pages/summercamp/SummerCampAttendance";
 import SummerCampEnrollmentDetail from "./pages/summercamp/SummerCampEnrollmentDetail";
 import PlayerAttendanceHistoryPage from "./pages/regular-camp-attendance/PlayerAttendanceHistoryPage";
-// import PlayerAnalysisPage from "./pages/player/PlayerAnalysisPage"; // disabled 2026-07-30 — Analysis tab hidden pending redesign
+import PlayerAnalysisPage from "./pages/player/PlayerAnalysisPage";
 import PlayerAssessmentDashboardPage from "./pages/player/PlayerAssessmentDashboardPage";
 import PlayerFeesTab from "./pages/player/PlayerFeesTab";
 import PlayerAttendanceReportTab from "./pages/player/PlayerAttendanceReportTab";
@@ -586,7 +586,7 @@ function App() {
         <Route index element={<Navigate to="info" replace />} />
         <Route path="info" element={<PlayerInfoPage />} />
         <Route path="stats" element={<PlayerStatsPage />} />
-        {/* <Route path="analysis" element={<PlayerAnalysisPage />} /> */}{/* disabled 2026-07-30 */}
+        <Route path="analysis" element={<PlayerAnalysisPage />} />
         <Route path="attendance-report" element={<PlayerAttendanceReportTab />} />
         <Route
           path="fees"

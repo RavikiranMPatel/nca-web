@@ -15,3 +15,16 @@ export function formatDateOrDash(date?: string | null): string {
   const parsed = new Date(date);
   return isNaN(parsed.getTime()) ? "—" : formatDate(date);
 }
+
+/**
+ * Today's date as yyyy-MM-dd, built from local parts — not
+ * `new Date().toISOString().split("T")[0]`, which converts to UTC first and
+ * so reports yesterday's date between 00:00–05:29 IST (CLAUDE.md's date-boundary
+ * rule). Use this anywhere a form needs to default to "today".
+ */
+export function todayLocalIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate(),
+  ).padStart(2, "0")}`;
+}

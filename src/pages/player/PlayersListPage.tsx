@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { playerService } from "../../api/playerService/playerService";
+import { playerAssessmentService } from "../../api/playerService/playerAssessmentService";
 import SendSquadModal from "../../components/SendSquadModal";
 import {
   ArrowLeft,
@@ -25,6 +26,11 @@ import {
 } from "lucide-react";
 import { getImageUrl } from "../../utils/imageUrl";
 import { formatDate } from "../../utils/date";
+import {
+  BOWLING_STYLE_OPTIONS,
+  BOWLING_STYLE_LABELS,
+  LEGACY_BOWLING_STYLE_LABELS,
+} from "../../utils/bowlingStyle";
 import { toast } from "react-hot-toast";
 import api from "../../api/axios";
 import { useAuth } from "../../auth/useAuth";
@@ -38,6 +44,7 @@ type Player = {
   batch: string;
   profession: string;
   phone?: string;
+  email?: string;
   parentsPhone?: string;
   joiningDate?: string;
   dob?: string;
@@ -48,11 +55,17 @@ type Player = {
   feeStatus?: "PAID" | "DUE" | "OVERDUE" | null;
   nextDueOn?: string | null;
   excludeFromAttendance?: boolean;
+  bowlingStyle?: string;
   // Only EXT players can be deleted, so the trash icon is gated on this.
   external?: boolean;
 };
 
 const ITEMS_PER_PAGE = 10;
+
+/** No email, and no phone of either kind — unreachable by the mechanisms this app has. */
+function isMissingContactInfo(p: Player): boolean {
+  return !p.email?.trim() && !p.phone?.trim() && !p.parentsPhone?.trim();
+}
 
 // ─── AGE GROUP CALCULATION ───────────────────────────────
 
@@ -433,6 +446,8 @@ function PlayersListPage() {
   const [batchTimeFilter, setBatchTimeFilter] = useState<string>(
     searchParams.get("batch") ?? "all",
   );
+  const [contactFilter, setContactFilter] = useState<"all" | "missing">("all");
+  const [bowlingStyleFilter, setBowlingStyleFilter] = useState<string>("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
@@ -461,6 +476,42 @@ function PlayersListPage() {
   }>({ open: false, player: null });
   const [toggleReason, setToggleReason] = useState("");
   const [toggling, setToggling] = useState(false);
+
+  const [emailReportConfirm, setEmailReportConfirm] = useState<{
+    open: boolean;
+    player: Player | null;
+  }>({ open: false, player: null });
+  const [emailReportAddress, setEmailReportAddress] = useState("");
+  const [sendingEmailReport, setSendingEmailReport] = useState(false);
+
+  const openEmailReportModal = (player: Player) => {
+    setEmailReportAddress(player.email ?? "");
+    setEmailReportConfirm({ open: true, player });
+  };
+
+  const handleSendEmailReport = async () => {
+    if (!emailReportConfirm.player) return;
+    setSendingEmailReport(true);
+    try {
+      const res = await playerAssessmentService.emailReport(
+        emailReportConfirm.player.publicId,
+        emailReportAddress,
+      );
+      toast.success(`Analysis report sent to ${res.sentTo}`);
+      setEmailReportConfirm({ open: false, player: null });
+      if (emailReportAddressChanged) loadPlayers();
+    } catch (err: any) {
+      toast.error(
+        err.response?.data?.message || "Failed to send analysis report",
+      );
+    } finally {
+      setSendingEmailReport(false);
+    }
+  };
+
+  const emailReportAddressChanged =
+    emailReportAddress.trim() !== "" &&
+    emailReportAddress.trim() !== (emailReportConfirm.player?.email ?? "").trim();
 
   const handleToggleStatus = async () => {
     if (!toggleConfirm.player) return;
@@ -575,6 +626,16 @@ function PlayersListPage() {
     branches.find((b) => b.id === branchId)?.name ?? "—";
 
   const professions = Array.from(new Set(players.map((p) => p.profession)));
+  // The full canonical list, always offered — plus any legacy value (Right/
+  // Left-arm Spin) that's actually still on a real record, so the filter never
+  // shows an option nobody can match and never hides one that's in use.
+  const presentBowlingStyles = new Set(
+    players.map((p) => p.bowlingStyle).filter((v): v is string => !!v?.trim()),
+  );
+  const bowlingStyleFilterOptions = [
+    ...BOWLING_STYLE_OPTIONS.map((o) => o.value),
+    ...Object.keys(LEGACY_BOWLING_STYLE_LABELS).filter((v) => presentBowlingStyles.has(v)),
+  ];
 
   const filteredPlayers = players.filter((p) => {
     const matchesSearch = isPhoneQuery(search)
@@ -599,6 +660,10 @@ function PlayersListPage() {
     const matchesBatchTime =
       batchTimeFilter === "all" ||
       p.batch?.toLowerCase().includes(batchTimeFilter);
+    const matchesContact =
+      contactFilter === "all" || isMissingContactInfo(p);
+    const matchesBowlingStyle =
+      bowlingStyleFilter === "all" || p.bowlingStyle === bowlingStyleFilter;
 
     return (
       matchesSearch &&
@@ -607,7 +672,9 @@ function PlayersListPage() {
       matchesAgeGroup &&
       matchesBranch &&
       matchesGender &&
-      matchesBatchTime
+      matchesBatchTime &&
+      matchesContact &&
+      matchesBowlingStyle
     );
   });
 
@@ -620,7 +687,15 @@ function PlayersListPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, statusFilter, professionFilter, ageGroupFilter, branchFilter]);
+  }, [
+    search,
+    statusFilter,
+    professionFilter,
+    ageGroupFilter,
+    branchFilter,
+    contactFilter,
+    bowlingStyleFilter,
+  ]);
 
   // Cumulative by design: each group counts everyone eligible for it, so U-23 includes
   // every younger player and the totals overlap. "count" stays the filter's own number —
@@ -776,6 +851,8 @@ function PlayersListPage() {
     ageGroupFilter !== "all" ||
     genderFilter !== "all" ||
     batchTimeFilter !== "all" ||
+    contactFilter !== "all" ||
+    bowlingStyleFilter !== "all" ||
     (isSuperAdmin && branchFilter !== "all");
 
   const resetFilters = () => {
@@ -786,6 +863,8 @@ function PlayersListPage() {
     setBranchFilter("all");
     setGenderFilter("all");
     setBatchTimeFilter("all");
+    setContactFilter("all");
+    setBowlingStyleFilter("all");
   };
 
   if (loading) {
@@ -1077,6 +1156,44 @@ function PlayersListPage() {
                 ))}
               </select>
             </div>
+
+            {/* Contact info — tracks the "no email, no phone at all" gap so it's
+                visible shrinking as data gets fixed, instead of a one-off query. */}
+            <div>
+              <label className="text-[10px] font-semibold text-slate-500 uppercase mb-1 block">
+                Contact Info
+              </label>
+              <select
+                value={contactFilter}
+                onChange={(e) => setContactFilter(e.target.value as "all" | "missing")}
+                className="w-full px-2.5 py-2 rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs"
+              >
+                <option value="all">All</option>
+                <option value="missing">
+                  Missing contact info ({players.filter(isMissingContactInfo).length})
+                </option>
+              </select>
+            </div>
+
+            {/* Bowling style — same canonical list PlayerForm.tsx offers, plus any
+                legacy (Right/Left-arm Spin) value actually still on a record. */}
+            <div>
+              <label className="text-[10px] font-semibold text-slate-500 uppercase mb-1 block">
+                Bowling Type
+              </label>
+              <select
+                value={bowlingStyleFilter}
+                onChange={(e) => setBowlingStyleFilter(e.target.value)}
+                className="w-full px-2.5 py-2 rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs"
+              >
+                <option value="all">All</option>
+                {bowlingStyleFilterOptions.map((style) => (
+                  <option key={style} value={style}>
+                    {BOWLING_STYLE_LABELS[style] ?? style}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* Reset */}
@@ -1219,6 +1336,18 @@ function PlayersListPage() {
                         ) : (
                           <UserCheck size={14} />
                         )}
+                      </button>
+                    )}
+                    {isSuperAdmin && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEmailReportModal(p);
+                        }}
+                        className="p-1.5 rounded-lg transition text-blue-400 hover:text-blue-600 hover:bg-blue-50"
+                        title="Email analysis report to parent"
+                      >
+                        <Mail size={14} />
                       </button>
                     )}
                     <button
@@ -1484,6 +1613,18 @@ function PlayersListPage() {
                               )}
                             </button>
                           )}
+                          {isSuperAdmin && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEmailReportModal(p);
+                              }}
+                              className="p-2 rounded-lg transition text-blue-500 hover:text-blue-700 hover:bg-blue-50"
+                              title="Email analysis report to parent"
+                            >
+                              <Mail size={15} />
+                            </button>
+                          )}
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -1664,6 +1805,91 @@ function PlayersListPage() {
                     <Trash2 size={14} />
                   )}
                   {deleting ? "Deleting..." : "Delete"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── EMAIL ANALYSIS REPORT MODAL ──
+          An email to a parent should not leave on one accidental click — this is the
+          gate between the icon and the send, and it says exactly what goes and to whom. */}
+      {emailReportConfirm.open && emailReportConfirm.player && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-sm">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                  <Mail size={15} className="text-blue-600" />
+                </div>
+                <h3 className="font-semibold text-slate-900">
+                  Email Analysis Report
+                </h3>
+              </div>
+              <button
+                onClick={() =>
+                  setEmailReportConfirm({ open: false, player: null })
+                }
+                className="text-slate-400 hover:text-slate-600 transition p-1"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-sm text-slate-700">
+                Send{" "}
+                <span className="font-semibold text-slate-900">
+                  {emailReportConfirm.player.displayName}
+                </span>
+                's performance analysis report to:
+              </p>
+
+              <div>
+                <input
+                  type="email"
+                  value={emailReportAddress}
+                  onChange={(e) => setEmailReportAddress(e.target.value)}
+                  placeholder="parent@example.com"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
+                />
+                {emailReportAddressChanged && (
+                  <p className="text-xs text-amber-600 mt-1.5">
+                    {emailReportConfirm.player.email?.trim()
+                      ? "This is different from the email on file — sending will save it to the player's record."
+                      : "This player has no email on file — sending will save this one to their record."}
+                  </p>
+                )}
+              </div>
+
+              <p className="text-xs text-slate-500">
+                Includes every completed assessment on file for this player —
+                ratings, coach summary and history. This cannot be recalled
+                once sent.
+              </p>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  onClick={() =>
+                    setEmailReportConfirm({ open: false, player: null })
+                  }
+                  disabled={sendingEmailReport}
+                  className="flex-1 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 transition disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSendEmailReport}
+                  disabled={sendingEmailReport || !emailReportAddress.trim()}
+                  className="flex-1 py-2.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {sendingEmailReport ? (
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <Mail size={14} />
+                  )}
+                  {sendingEmailReport ? "Sending..." : "Send Report"}
                 </button>
               </div>
             </div>
