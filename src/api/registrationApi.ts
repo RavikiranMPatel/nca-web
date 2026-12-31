@@ -34,7 +34,8 @@ export interface RegistrationEntry {
   name: string;
   age?: number | null;
   phone: string;
-  email: string;
+  /** Null for an existing-student claim — that path only asks for name and phone. */
+  email?: string | null;
   address?: string | null;
   /** What the entrant self-declared on the required radio. */
   claimedInternal: boolean;
@@ -189,7 +190,8 @@ export const publicRegistrationApi = {
       name: string;
       age?: number | null;
       phone: string;
-      email: string;
+      // Omitted for an existing-student claim — that path has no email field.
+      email?: string;
       address?: string;
       claimedInternal: boolean;
       website?: string; // honeypot — always left blank by real users

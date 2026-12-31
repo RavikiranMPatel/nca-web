@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-hot-toast";
-import { ArrowLeft, Download, Check, X } from "lucide-react";
+import { ArrowLeft, Download, Check, X, AlertTriangle } from "lucide-react";
 import {
   registrationFormsAdminApi,
   type RegistrationEntry,
@@ -15,23 +15,36 @@ function statusBadgeClass(status: RegistrationEntry["paymentStatus"]) {
 }
 
 /**
- * Claimed and actual phone-match shown together, so a wrong claim ("Claimed internal, no
- * match found") is visible at verification time rather than discovered later. All four
- * combinations are labeled — a claimed-external entry whose phone DID match is also worth
- * flagging, not just the internal-claim case named in the spec.
+ * Claimed internal with no phone match: this entry has only a name and a phone number —
+ * no age, email or address was ever collected for that claim — so a phone call is the
+ * only way an admin can follow up. That makes it the one combination worth a distinct,
+ * louder treatment rather than the generic "claim and match disagree" flag below.
+ */
+function isUnmatchedInternalClaim(e: RegistrationEntry): boolean {
+  return e.claimedInternal && !e.internal;
+}
+
+/**
+ * Claimed and actual phone-match shown together, so a wrong claim is visible at
+ * verification time rather than discovered later. All four combinations are labeled — a
+ * claimed-external entry whose phone DID match is also worth flagging, not just the
+ * internal-claim case.
  */
 function matchLabel(e: RegistrationEntry): string {
+  if (isUnmatchedInternalClaim(e)) return "No match — chase by phone";
   const claim = e.claimedInternal ? "Claimed internal" : "Claimed external";
   const match = e.internal ? "phone matched" : "no match found";
   return `${claim}, ${match}`;
 }
 
 function matchBadgeClass(e: RegistrationEntry): string {
+  if (isUnmatchedInternalClaim(e)) return "bg-red-600 text-white ring-2 ring-red-300";
   if (e.claimedInternal === e.internal) {
     return e.internal ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600";
   }
-  // Claim and match disagree — flag it.
-  return "bg-red-100 text-red-700";
+  // Claimed external but the phone matched anyway — worth a look, but not urgent: this
+  // entry still has an email and address on it, unlike the case above.
+  return "bg-orange-100 text-orange-700";
 }
 
 function RegistrationFormEntriesPage() {
@@ -115,12 +128,17 @@ function RegistrationFormEntriesPage() {
           phone no matter how many columns are hidden; cards reflow instead. */}
       <div className="md:hidden space-y-3">
         {entries.map((e) => (
-          <div key={e.publicId} className="bg-white rounded-lg shadow p-4 space-y-3">
+          <div
+            key={e.publicId}
+            className={`bg-white rounded-lg shadow p-4 space-y-3 ${
+              isUnmatchedInternalClaim(e) ? "border-l-4 border-red-600" : ""
+            }`}
+          >
             <div className="flex justify-between items-start gap-3">
               <div className="min-w-0 flex-1">
                 <p className="font-semibold break-words">{e.name}</p>
                 <p className="text-sm text-gray-600 break-words">{e.phone}</p>
-                <p className="text-sm text-gray-600 break-all">{e.email}</p>
+                {e.email && <p className="text-sm text-gray-600 break-all">{e.email}</p>}
               </div>
               {e.age != null && (
                 <span className="shrink-0 text-sm text-gray-500">Age {e.age}</span>
@@ -130,7 +148,10 @@ function RegistrationFormEntriesPage() {
             {e.address && <p className="text-sm text-gray-600 break-words">{e.address}</p>}
 
             <div className="flex flex-wrap gap-2">
-              <span className={`px-2 py-1 rounded text-xs font-medium ${matchBadgeClass(e)}`}>
+              <span
+                className={`px-2 py-1 rounded text-xs font-medium flex items-center gap-1 ${matchBadgeClass(e)}`}
+              >
+                {isUnmatchedInternalClaim(e) && <AlertTriangle size={13} />}
                 {matchLabel(e)}
               </span>
               {hasFee && (
@@ -176,13 +197,21 @@ function RegistrationFormEntriesPage() {
           </thead>
           <tbody>
             {entries.map((e) => (
-              <tr key={e.publicId} className="border-t hover:bg-gray-50">
+              <tr
+                key={e.publicId}
+                className={`border-t hover:bg-gray-50 ${
+                  isUnmatchedInternalClaim(e) ? "border-l-4 border-l-red-600" : ""
+                }`}
+              >
                 <td className="p-3 font-medium">{e.name}</td>
                 <td className="p-3">{e.age ?? "-"}</td>
                 <td className="p-3">{e.phone}</td>
-                <td className="p-3">{e.email}</td>
+                <td className="p-3">{e.email ?? "-"}</td>
                 <td className="p-3">
-                  <span className={`px-2 py-1 rounded text-xs font-medium ${matchBadgeClass(e)}`}>
+                  <span
+                    className={`px-2 py-1 rounded text-xs font-medium inline-flex items-center gap-1 ${matchBadgeClass(e)}`}
+                  >
+                    {isUnmatchedInternalClaim(e) && <AlertTriangle size={13} />}
                     {matchLabel(e)}
                   </span>
                 </td>

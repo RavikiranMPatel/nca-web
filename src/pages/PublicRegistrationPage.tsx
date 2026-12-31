@@ -61,12 +61,17 @@ function PublicRegistrationPage() {
     if (!publicId || !form) return;
     setError("");
 
-    if (!name.trim() || !phone.trim() || !email.trim()) {
-      setError("Name, phone and email are required");
+    if (!name.trim() || !phone.trim()) {
+      setError("Name and phone are required");
       return;
     }
     if (claimedInternal === null) {
       setError("Please tell us whether you're an existing student");
+      return;
+    }
+    // Existing students aren't asked for an email — the academy already has it on file.
+    if (claimedInternal === false && !email.trim()) {
+      setError("Name, phone and email are required");
       return;
     }
 
@@ -74,10 +79,12 @@ function PublicRegistrationPage() {
     try {
       await publicRegistrationApi.submit(publicId, {
         name: name.trim(),
-        age: age ? Number(age) : null,
         phone: phone.trim(),
-        email: email.trim(),
-        address: address.trim() || undefined,
+        // Existing students never typed these — don't carry over a stale value from
+        // before the radio was toggled.
+        age: claimedInternal ? null : age ? Number(age) : null,
+        email: claimedInternal ? undefined : email.trim(),
+        address: claimedInternal ? undefined : address.trim() || undefined,
         claimedInternal,
         website,
       });
@@ -153,9 +160,12 @@ function PublicRegistrationPage() {
         <div className="text-center space-y-4 max-w-sm bg-white rounded-2xl shadow-xl p-8">
           <CheckCircle2 className="mx-auto text-green-600" size={52} />
           <p className="text-xl font-bold text-gray-900">Thank you!</p>
+          {/* Deliberately the same copy whether or not a confirmation email actually goes
+              out (it doesn't for an existing student with no match, or no email on file) —
+              see RegistrationEntryService.submit(). A different message here would leak
+              the match. */}
           <p className="text-gray-600 text-[15px] leading-relaxed">
-            We've received your submission for <strong>{form.title}</strong>. A confirmation
-            email is on its way.
+            Your registration has been received for <strong>{form.title}</strong>.
           </p>
           {whatsappLink && (
             <a
@@ -294,18 +304,38 @@ function PublicRegistrationPage() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={labelClass}>Age</label>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                className={fieldClass}
-                value={age}
-                onChange={(e) => setAge(e.target.value)}
-              />
+          {/* The academy already has age/email/address on file for an existing student —
+              the radio choice alone decides what's asked, never whether the phone turns
+              out to match anything. Showing fewer fields only for a match would make the
+              form a roster-lookup oracle; see PublicRegistrationPage.tsx header comment
+              and RegistrationEntryService.submit(). */}
+          {claimedInternal === false ? (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>Age</label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  className={fieldClass}
+                  value={age}
+                  onChange={(e) => setAge(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Phone</label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  className={fieldClass}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  autoComplete="tel"
+                  required
+                />
+              </div>
             </div>
+          ) : (
             <div>
               <label className={labelClass}>Phone</label>
               <input
@@ -318,30 +348,34 @@ function PublicRegistrationPage() {
                 required
               />
             </div>
-          </div>
+          )}
 
-          <div>
-            <label className={labelClass}>Email</label>
-            <input
-              type="email"
-              inputMode="email"
-              className={fieldClass}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              required
-            />
-          </div>
+          {claimedInternal === false && (
+            <div>
+              <label className={labelClass}>Email</label>
+              <input
+                type="email"
+                inputMode="email"
+                className={fieldClass}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
+                required
+              />
+            </div>
+          )}
 
-          <div>
-            <label className={labelClass}>Address</label>
-            <textarea
-              className={`${fieldClass} resize-y min-h-[88px]`}
-              rows={3}
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-            />
-          </div>
+          {claimedInternal === false && (
+            <div>
+              <label className={labelClass}>Address</label>
+              <textarea
+                className={`${fieldClass} resize-y min-h-[88px]`}
+                rows={3}
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+              />
+            </div>
+          )}
 
           {/* Honeypot — real users never see or fill this. Visually and from assistive
               tech it is removed from the flow; a filled value means a bot. */}
