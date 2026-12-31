@@ -82,6 +82,13 @@ export default function TournamentDetailPage() {
   // always fails is worse than no button.
   const canAward = userRole === "ROLE_ADMIN" || userRole === "ROLE_SUPER_ADMIN";
 
+  // Declare-winner and the clash override are SUPER_ADMIN only server-side
+  // (TournamentResultService.declareWinner / FixtureScheduleService's override
+  // path). The UI previously offered both to any ADMIN, which just meant the
+  // backend always refused — this mirrors canAward's own reasoning above, not
+  // a new pattern.
+  const isSuperAdmin = userRole === "ROLE_SUPER_ADMIN";
+
   // The selected tab, by KEY. It was an index until Slice 5 added three tabs in
   // the middle of the list, which would have renumbered every panel after them.
   const [tab, setTab] = useState("overview");
@@ -1041,7 +1048,7 @@ export default function TournamentDetailPage() {
           {/* The override, not the ordinary path. A tournament completes itself
               when the fixture marked as the final is decided; this is for when
               that result is wrong or unreachable, and it is SUPER_ADMIN only. */}
-          {tournament.status !== "DRAFT" && tournament.status !== "CANCELLED" && (
+          {isSuperAdmin && tournament.status !== "DRAFT" && tournament.status !== "CANCELLED" && (
             <button
               data-testid="tournament-declare-winner"
               onClick={() => setShowDeclareWinner(true)}
@@ -1308,6 +1315,7 @@ export default function TournamentDetailPage() {
       {/* ── RESCHEDULE / POSTPONE MODAL ── */}
       {reschedulingFixture && (
         <RescheduleModal
+          isSuperAdmin={isSuperAdmin}
           posting={posting}
           rescheduleConflict={rescheduleConflict}
           rescheduleForm={rescheduleForm}
@@ -1321,7 +1329,10 @@ export default function TournamentDetailPage() {
       )}
 
       {/* ── DECLARE WINNER MODAL ── */}
-      {showDeclareWinner && (
+      {/* Defense in depth alongside the button's own isSuperAdmin gate above —
+          showDeclareWinner can only become true via that button today, but the
+          modal shouldn't render for a non-SUPER_ADMIN even if that ever changes. */}
+      {isSuperAdmin && showDeclareWinner && (
         <DeclareWinnerModal
           handleDeclareWinner={handleDeclareWinner}
           overrideReason={overrideReason}

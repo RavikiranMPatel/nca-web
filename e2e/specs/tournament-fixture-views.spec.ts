@@ -25,11 +25,19 @@ const TEAMS = ["Kestrels", "Falcons", "Harriers", "Ospreys", "Merlins", "Kites"]
 
 let tid: string;
 let seed: Record<string, string>;
+// The clash override is SUPER_ADMIN only (FixtureScheduleService's override
+// path) — this spec's own `a` tenant is ADMIN, so the role-gated test below
+// needs a second seed rather than reusing `seed`.
+let superAdminSeed: Record<string, string>;
 let fixtures: any[];
 
 test.beforeAll(async () => {
   const api = await Api.login(config().a);
   seed = api.storageSeed();
+
+  const suApi = await Api.login(config().aSuperAdmin);
+  superAdminSeed = suApi.storageSeed();
+  await suApi.dispose();
 
   const t = await api.raw("post", "/api/admin/cricket/tournaments", {
     name: TNAME, format: "GROUP_KNOCKOUT", venue: "Views Ground",
@@ -74,14 +82,27 @@ test.afterAll(() => {
   dbExec(`DELETE FROM tournaments WHERE name = '${TNAME}'`);
 });
 
-async function openFixtures(page: Page) {
+async function openFixtures(page: Page, seedOverride?: Record<string, string>) {
   await page.addInitScript((s) => {
     for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v as string);
-  }, seed);
+  }, seedOverride ?? seed);
   await page.goto(`/admin/cricket/tournaments/${tid}`);
   await expect(page.getByRole("heading", { name: TNAME })).toBeVisible();
   await page.getByTestId("tournament-tab-fixtures").click();
   await expect(page.getByTestId("tournament-panel-fixtures")).toBeVisible();
+}
+
+// The fixture sharing a side with fixtures[0] (which sits at 3 Nov 09:30) —
+// the one two of this file's own tests move onto that slot to produce a
+// genuine 409. Factored out so both the ADMIN and SUPER_ADMIN clash tests
+// find the same pair the same way, rather than duplicating the search.
+function findSharingFixture() {
+  const first = fixtures[0];
+  const sharing = fixtures.find((f) =>
+    f.publicId !== first.publicId &&
+    [f.homeTeam?.publicId, f.awayTeam?.publicId].some((id: string | undefined) =>
+      [first.homeTeam?.publicId, first.awayTeam?.publicId].includes(id)));
+  return { first, sharing };
 }
 
 const headings = (page: Page) => page.getByTestId("fixture-group-heading");
@@ -159,16 +180,12 @@ test.describe("Fixture views and rescheduling", () => {
       .toBe("Ground double-booked");
   });
 
-  test("a clash is shown in the dialog rather than thrown away", async ({ page }) => {
+  test("a clash is shown in the dialog rather than thrown away, and an ADMIN gets no override control", async ({ page }) => {
     await openFixtures(page);
 
     // Move a fixture onto a slot a team is already committed to. fixtures[0]
     // sits at 3 Nov 09:30; anything sharing a side with it will clash there.
-    const first = fixtures[0];
-    const sharing = fixtures.find((f) =>
-      f.publicId !== first.publicId &&
-      [f.homeTeam?.publicId, f.awayTeam?.publicId].some((id) =>
-        [first.homeTeam?.publicId, first.awayTeam?.publicId].includes(id)));
+    const { sharing } = findSharingFixture();
 
     test.skip(!sharing, "this bracket has no fixture sharing a side with the first");
 
@@ -191,9 +208,53 @@ test.describe("Fixture views and rescheduling", () => {
     await expect(page.getByTestId("reschedule-modal"), "and nothing was lost")
       .toBeVisible();
 
+    // The backend already refuses an ADMIN's override with 403
+    // (FixtureScheduleService's override path) — this confirms the controls
+    // offering that call (the reason field and "Schedule over the clash")
+    // are gone too, not merely that the backend would refuse it.
+    await expect(page.getByTestId("reschedule-override-reason"), "no override reason field for an ADMIN")
+      .toHaveCount(0);
+    await expect(page.getByTestId("reschedule-override-confirm"), "no override button for an ADMIN")
+      .toHaveCount(0);
+
     expect(dbOne(`SELECT coalesce(scheduled_at::text,'NULL') FROM fixtures
                   WHERE public_id='${sharing.publicId}'`),
       "the refused move changed nothing").toBe(before);
+  });
+
+  test("a SUPER_ADMIN sees the same clash override an ADMIN does not", async ({ page }) => {
+    await openFixtures(page, superAdminSeed);
+
+    const { sharing } = findSharingFixture();
+    test.skip(!sharing, "this bracket has no fixture sharing a side with the first");
+
+    const before = dbOne(`SELECT coalesce(scheduled_at::text,'NULL') FROM fixtures
+                          WHERE public_id='${sharing.publicId}'`);
+
+    await page.getByTestId(`fixture-reschedule-${sharing.publicId}`).click();
+    await page.getByTestId("reschedule-date").fill("2026-11-03");
+    await page.getByTestId("reschedule-time").fill("09:45");
+    await page.getByTestId("reschedule-reason").fill("deliberate clash");
+    await page.getByTestId("reschedule-confirm").click();
+
+    const conflict = page.getByTestId("reschedule-conflict");
+    await expect(conflict, "the clash is surfaced").toBeVisible();
+
+    // Visibility only — this spec does not also submit the override; that
+    // round trip (403 for ADMIN, 200 with a reason and an audit row for
+    // SUPER_ADMIN) is already proven by tournament-conflicts.spec.ts's own
+    // "ADMIN cannot override a clash; SUPER_ADMIN can" test.
+    await expect(page.getByTestId("reschedule-override-reason"), "the override reason field is offered to a SUPER_ADMIN")
+      .toBeVisible();
+    await expect(page.getByTestId("reschedule-override-confirm"), "and the override button is too")
+      .toBeVisible();
+
+    await page.getByTestId("reschedule-modal").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByTestId("reschedule-modal")).toBeHidden();
+
+    expect(dbOne(`SELECT coalesce(scheduled_at::text,'NULL') FROM fixtures
+                  WHERE public_id='${sharing.publicId}'`),
+      "cancelling without submitting the override changed nothing").toBe(before);
   });
 
   test("a fixture can be postponed without naming a new slot", async ({ page }) => {

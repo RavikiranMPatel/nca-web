@@ -12,6 +12,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { ApiRecord, Handler, RescheduleForm } from "../types";
 
 interface Props {
+  isSuperAdmin: boolean;
   posting: boolean;
   rescheduleConflict: string;
   rescheduleForm: RescheduleForm;
@@ -24,6 +25,7 @@ interface Props {
 }
 
 export default function RescheduleModal({
+  isSuperAdmin,
   posting,
   rescheduleConflict,
   rescheduleForm,
@@ -98,29 +100,37 @@ export default function RescheduleModal({
           />
 
           {/* The server refused the slot. This is an answer, not an error — it
-              names what clashes, and only a SUPER_ADMIN can go ahead anyway. */}
+              names what clashes, and only a SUPER_ADMIN can go ahead anyway.
+              The conflict message itself stays visible to any ADMIN too (it's
+              informational, not a control) — only the override reason/button
+              below are SUPER_ADMIN only, matching the backend's own gate in
+              FixtureScheduleService. */}
           {rescheduleConflict && (
             <div
               data-testid="reschedule-conflict"
               className="mb-4 px-3 py-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl text-xs text-red-700 dark:text-red-400"
             >
               {rescheduleConflict}
-              <textarea
-                data-testid="reschedule-override-reason"
-                value={rescheduleOverride}
-                onChange={(e) => setRescheduleOverride(e.target.value)}
-                rows={2}
-                placeholder="SUPER_ADMIN only — why schedule over it anyway?"
-                className="w-full mt-2 px-3 py-2 bg-white dark:bg-gray-800 border border-red-200 dark:border-red-800 rounded-xl text-xs text-gray-900 dark:text-gray-100"
-              />
-              <button
-                data-testid="reschedule-override-confirm"
-                onClick={() => submitReschedule(true)}
-                disabled={!rescheduleOverride.trim() || posting}
-                className="w-full mt-2 py-2 bg-red-600 text-white rounded-xl text-xs font-semibold disabled:opacity-40"
-              >
-                Schedule over the clash
-              </button>
+              {isSuperAdmin && (
+                <>
+                  <textarea
+                    data-testid="reschedule-override-reason"
+                    value={rescheduleOverride}
+                    onChange={(e) => setRescheduleOverride(e.target.value)}
+                    rows={2}
+                    placeholder="SUPER_ADMIN only — why schedule over it anyway?"
+                    className="w-full mt-2 px-3 py-2 bg-white dark:bg-gray-800 border border-red-200 dark:border-red-800 rounded-xl text-xs text-gray-900 dark:text-gray-100"
+                  />
+                  <button
+                    data-testid="reschedule-override-confirm"
+                    onClick={() => submitReschedule(true)}
+                    disabled={!rescheduleOverride.trim() || posting}
+                    className="w-full mt-2 py-2 bg-red-600 text-white rounded-xl text-xs font-semibold disabled:opacity-40"
+                  >
+                    Schedule over the clash
+                  </button>
+                </>
+              )}
             </div>
           )}
 

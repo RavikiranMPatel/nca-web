@@ -38,6 +38,10 @@ const TEAMS = [
 let tournamentPublicId: string;
 let tournamentName: string;
 let seed: Record<string, string>;
+// Override Result is SUPER_ADMIN only (TournamentResultService.declareWinner)
+// — this spec's own `a` tenant is ADMIN, so the role-gated test below needs a
+// second seed rather than reusing `seed`.
+let superAdminSeed: Record<string, string>;
 const teamPublicIds: string[] = [];
 let playoffPublicId: string;
 let playoffName: string;
@@ -45,6 +49,11 @@ let playoffName: string;
 test.beforeAll(async () => {
   const api = await Api.login(config().a);
   seed = api.storageSeed();
+
+  const suApi = await Api.login(config().aSuperAdmin);
+  superAdminSeed = suApi.storageSeed();
+  await suApi.dispose();
+
   tournamentName = `Modals ${RUN}`;
 
   const t = await api.raw("post", "/api/admin/cricket/tournaments", {
@@ -140,10 +149,10 @@ function cleanup(name: string) {
   dbExec(`DELETE FROM tournaments WHERE name = '${name}'`);
 }
 
-async function openTournament(page: Page) {
+async function openTournament(page: Page, seedOverride?: Record<string, string>) {
   await page.addInitScript((s) => {
     for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v as string);
-  }, seed);
+  }, seedOverride ?? seed);
   await page.goto(`/admin/cricket/tournaments/${tournamentPublicId}`);
   await expect(page.getByRole("heading", { name: tournamentName })).toBeVisible();
 }
@@ -235,8 +244,8 @@ test.describe("TournamentDetailPage — the ten modals", () => {
     await expect(page.getByTestId("reschedule-reason")).toBeVisible();
   });
 
-  test("the Override Result sheet opens once the tournament has left DRAFT", async ({ page }) => {
-    await openTournament(page);
+  test("the Override Result sheet opens for a SUPER_ADMIN once the tournament has left DRAFT", async ({ page }) => {
+    await openTournament(page, superAdminSeed);
 
     await page.getByTestId("tournament-declare-winner").click();
     const declare = page.getByTestId("declare-winner-modal");
@@ -246,6 +255,15 @@ test.describe("TournamentDetailPage — the ten modals", () => {
     for (const id of teamPublicIds) {
       await expect(page.getByTestId(`override-champion-${id}`)).toBeVisible();
     }
+  });
+
+  test("an ADMIN never sees the Override Result button at all", async ({ page }) => {
+    // The backend already refuses an ADMIN's declare-winner call with 403
+    // (TournamentResultService.declareWinner) — this just confirms the button
+    // offering that call is gone too, not merely that the backend would
+    // refuse it.
+    await openTournament(page);
+    await expect(page.getByTestId("tournament-declare-winner")).toHaveCount(0);
   });
 
   test("Advance to Playoffs opens once every league fixture is done", async ({ page }) => {
