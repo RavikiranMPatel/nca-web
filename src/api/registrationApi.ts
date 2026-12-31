@@ -31,7 +31,12 @@ export interface RegistrationFormInput {
 
 export interface RegistrationEntry {
   publicId: string;
-  name: string;
+  /**
+   * Null for an existing-student claim whose phone didn't match — that path asks for
+   * phone only up front, then offers a follow-up name field. Still null if the entrant
+   * skipped that step.
+   */
+  name?: string | null;
   age?: number | null;
   phone: string;
   /** Null for an existing-student claim — that path only asks for name and phone. */
@@ -46,15 +51,16 @@ export interface RegistrationEntry {
 }
 
 /**
- * What the public submit endpoint returns — deliberately not RegistrationEntry. That
- * type carries `internal` (whether the phone matched an existing player), which must
- * never reach the submitter: returning it would let anyone probe whether a phone number
- * is on the roster just by submitting junk data. Admin pages use RegistrationEntry;
- * only this page uses this.
+ * What the public submit (and the follow-up name step) return — deliberately not
+ * RegistrationEntry. That type carries `internal`, which must never reach the
+ * submitter directly as a field. `name` itself is the only signal here: present when
+ * the existing-student phone matched (taken from the player record), null when it
+ * didn't — the frontend uses that to decide whether to show the "we couldn't find your
+ * details" name step. Admin pages use RegistrationEntry.
  */
 export interface PublicRegistrationSubmitResult {
   publicId: string;
-  name: string;
+  name?: string | null;
 }
 
 export interface PublicRegistrationFormView {
@@ -129,6 +135,11 @@ export const registrationFormsAdminApi = {
     });
   },
 
+  /** Hard-deletes if the form has no entries, deactivates otherwise — see entryCount on the form. */
+  async remove(publicId: string): Promise<void> {
+    await api.delete(`/admin/registration-forms/${publicId}`);
+  },
+
   async getEntries(publicId: string): Promise<RegistrationEntry[]> {
     const res = await api.get<RegistrationEntry[]>(
       `/admin/registration-forms/${publicId}/entries`,
@@ -187,7 +198,8 @@ export const publicRegistrationApi = {
   async submit(
     publicId: string,
     fields: {
-      name: string;
+      // Omitted for an existing-student claim — that path has no name field up front.
+      name?: string;
       age?: number | null;
       phone: string;
       // Omitted for an existing-student claim — that path has no email field.
@@ -200,6 +212,19 @@ export const publicRegistrationApi = {
     const res = await publicApi.post<PublicRegistrationSubmitResult>(
       `/public/registration-forms/${publicId}/submit`,
       fields,
+    );
+    return res.data;
+  },
+
+  /** Follow-up for an existing-student claim with no phone match — adds the name it never collected. */
+  async addEntryName(
+    formPublicId: string,
+    entryPublicId: string,
+    name: string,
+  ): Promise<PublicRegistrationSubmitResult> {
+    const res = await publicApi.post<PublicRegistrationSubmitResult>(
+      `/public/registration-forms/${formPublicId}/entries/${entryPublicId}/name`,
+      { name },
     );
     return res.data;
   },

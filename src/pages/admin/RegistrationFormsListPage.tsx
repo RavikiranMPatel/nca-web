@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
-import { ArrowLeft, Plus, Copy, Pencil, Users, Power, MessageCircle } from "lucide-react";
+import { ArrowLeft, Plus, Copy, Pencil, Users, Power, MessageCircle, Trash2 } from "lucide-react";
 import {
   registrationFormsAdminApi,
   type RegistrationForm,
@@ -111,6 +111,24 @@ function RegistrationFormsListPage() {
     }
   }
 
+  // entryCount tells us up front whether this will actually delete or just deactivate —
+  // same thing RegistrationFormService.deleteOrDeactivate decides server-side.
+  async function removeForm(form: RegistrationForm) {
+    const message =
+      form.entryCount > 0
+        ? `"${form.title}" has ${form.entryCount} ${form.entryCount === 1 ? "entry" : "entries"} — it will be deactivated instead of deleted. Continue?`
+        : `Delete "${form.title}" permanently? This cannot be undone.`;
+    if (!confirm(message)) return;
+
+    try {
+      await registrationFormsAdminApi.remove(form.publicId);
+      toast.success(form.entryCount > 0 ? "Form deactivated" : "Form deleted");
+      load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to delete form");
+    }
+  }
+
   function copyLink(link: string) {
     navigator.clipboard.writeText(link);
     toast.success("Link copied");
@@ -192,6 +210,12 @@ function RegistrationFormsListPage() {
               >
                 <Power size={14} /> {f.active ? "Deactivate" : "Activate"}
               </button>
+              <button
+                onClick={() => removeForm(f)}
+                className="flex-1 py-2 bg-red-600 text-white rounded text-sm flex items-center justify-center gap-1"
+              >
+                <Trash2 size={14} /> Delete
+              </button>
             </div>
           </div>
         ))}
@@ -251,6 +275,12 @@ function RegistrationFormsListPage() {
                     className="px-3 py-1 bg-gray-200 text-gray-800 rounded hover:bg-gray-300"
                   >
                     {f.active ? "Deactivate" : "Activate"}
+                  </button>
+                  <button
+                    onClick={() => removeForm(f)}
+                    className="px-3 py-1 bg-red-600 text-white rounded hover:bg-red-700"
+                  >
+                    Delete
                   </button>
                 </td>
               </tr>

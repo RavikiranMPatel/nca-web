@@ -9,9 +9,11 @@ import {
   type PublicRegistrationFormView,
 } from "../api/registrationApi";
 
-// No "existing student" acknowledgement here deliberately: the submit response no
-// longer carries a roster-match flag (it was a free lookup oracle — see the security
-// audit), so all this page can know is whether the submission itself succeeded.
+// An existing-student claim asks for phone only — no name field — and the success
+// screen's behavior deliberately differs by match outcome: a match shows the normal
+// thank-you, no match asks for a name inline ("we couldn't find your details"). That is
+// a known, accepted tradeoff — it lets a submitter probe whether a given phone number is
+// on the roster — not an oversight; see RegistrationEntryService.submit()/addName().
 
 // Mobile Safari zooms the viewport when a focused input's font is under 16px —
 // text-base (16px) on every field below is deliberate, not a style default.
@@ -39,6 +41,15 @@ function PublicRegistrationPage() {
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
+  // Set once the initial submit comes back for an existing-student claim with no phone
+  // match — the entry already exists (entryPublicId) but has no name yet. Cleared once
+  // the entrant supplies one or explicitly skips.
+  const [needsName, setNeedsName] = useState(false);
+  const [entryPublicId, setEntryPublicId] = useState<string | null>(null);
+  const [nameStepValue, setNameStepValue] = useState("");
+  const [nameStepSubmitting, setNameStepSubmitting] = useState(false);
+  const [nameStepError, setNameStepError] = useState("");
+
   useEffect(() => {
     if (!publicId) return;
     publicRegistrationApi
@@ -61,33 +72,39 @@ function PublicRegistrationPage() {
     if (!publicId || !form) return;
     setError("");
 
-    if (!name.trim() || !phone.trim()) {
-      setError("Name and phone are required");
+    if (!phone.trim()) {
+      setError("Phone is required");
       return;
     }
     if (claimedInternal === null) {
       setError("Please tell us whether you're an existing student");
       return;
     }
-    // Existing students aren't asked for an email — the academy already has it on file.
-    if (claimedInternal === false && !email.trim()) {
+    // An existing-student claim has no name field here — name comes back from the
+    // match, or from the follow-up step. Only "new to the academy" collects it up front.
+    if (claimedInternal === false && (!name.trim() || !email.trim())) {
       setError("Name, phone and email are required");
       return;
     }
 
     setSubmitting(true);
     try {
-      await publicRegistrationApi.submit(publicId, {
-        name: name.trim(),
+      const result = await publicRegistrationApi.submit(publicId, {
         phone: phone.trim(),
-        // Existing students never typed these — don't carry over a stale value from
-        // before the radio was toggled.
+        name: claimedInternal ? undefined : name.trim(),
         age: claimedInternal ? null : age ? Number(age) : null,
         email: claimedInternal ? undefined : email.trim(),
         address: claimedInternal ? undefined : address.trim() || undefined,
         claimedInternal,
         website,
       });
+      if (claimedInternal && result.name) {
+        // Matched — carry the player's name forward for the WhatsApp payment link text.
+        setName(result.name);
+      } else if (claimedInternal && !result.name) {
+        setEntryPublicId(result.publicId);
+        setNeedsName(true);
+      }
       setSubmitted(true);
     } catch (err: any) {
       if (err?.response?.status === 429) {
@@ -98,6 +115,29 @@ function PublicRegistrationPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function submitNameStep() {
+    if (!publicId || !entryPublicId || !nameStepValue.trim()) {
+      setNameStepError("Please enter a name");
+      return;
+    }
+    setNameStepSubmitting(true);
+    setNameStepError("");
+    try {
+      await publicRegistrationApi.addEntryName(publicId, entryPublicId, nameStepValue.trim());
+      // Carry the name forward so the WhatsApp payment link text can identify this entry.
+      setName(nameStepValue.trim());
+      setNeedsName(false);
+    } catch (err: any) {
+      setNameStepError(err?.response?.data?.message || "Could not save your name. Please try again.");
+    } finally {
+      setNameStepSubmitting(false);
+    }
+  }
+
+  function skipNameStep() {
+    setNeedsName(false);
   }
 
   function Branding() {
@@ -160,13 +200,47 @@ function PublicRegistrationPage() {
         <div className="text-center space-y-4 max-w-sm bg-white rounded-2xl shadow-xl p-8">
           <CheckCircle2 className="mx-auto text-green-600" size={52} />
           <p className="text-xl font-bold text-gray-900">Thank you!</p>
-          {/* Deliberately the same copy whether or not a confirmation email actually goes
-              out (it doesn't for an existing student with no match, or no email on file) —
-              see RegistrationEntryService.submit(). A different message here would leak
-              the match. */}
           <p className="text-gray-600 text-[15px] leading-relaxed">
             Your registration has been received for <strong>{form.title}</strong>.
           </p>
+
+          {needsName && (
+            <div className="text-left bg-blue-50 border border-blue-100 rounded-xl p-4 space-y-3">
+              <p className="text-sm text-gray-700">
+                We couldn't find your details on file — could you share your name?
+              </p>
+              <input
+                className={fieldClass}
+                value={nameStepValue}
+                onChange={(e) => setNameStepValue(e.target.value)}
+                autoComplete="name"
+                placeholder="Your name"
+              />
+              {nameStepError && (
+                <p className="text-red-700 bg-red-50 border border-red-100 rounded-lg px-3 py-2 text-sm">
+                  {nameStepError}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={skipNameStep}
+                  className="flex-1 py-2.5 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium"
+                >
+                  Skip
+                </button>
+                <button
+                  type="button"
+                  onClick={submitNameStep}
+                  disabled={nameStepSubmitting}
+                  className="flex-1 py-2.5 bg-blue-800 active:bg-blue-900 text-white rounded-lg text-sm font-semibold disabled:opacity-50"
+                >
+                  {nameStepSubmitting ? "Saving..." : "Submit"}
+                </button>
+              </div>
+            </div>
+          )}
+
           {whatsappLink && (
             <a
               href={whatsappLink}
@@ -293,22 +367,23 @@ function PublicRegistrationPage() {
         >
           <h2 className="text-lg font-bold text-gray-900">Your details</h2>
 
-          <div>
-            <label className={labelClass}>Name</label>
-            <input
-              className={fieldClass}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoComplete="name"
-              required
-            />
-          </div>
+          {/* An existing-student claim has no name field at all — just phone — so the
+              form looks and behaves the same whether the number belongs to a student or
+              to nobody. Name comes back from the match, or the follow-up step; see the
+              header comment and RegistrationEntryService.submit()/addName(). */}
+          {claimedInternal === false && (
+            <div>
+              <label className={labelClass}>Name</label>
+              <input
+                className={fieldClass}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoComplete="name"
+                required
+              />
+            </div>
+          )}
 
-          {/* The academy already has age/email/address on file for an existing student —
-              the radio choice alone decides what's asked, never whether the phone turns
-              out to match anything. Showing fewer fields only for a match would make the
-              form a roster-lookup oracle; see PublicRegistrationPage.tsx header comment
-              and RegistrationEntryService.submit(). */}
           {claimedInternal === false ? (
             <div className="grid grid-cols-2 gap-3">
               <div>

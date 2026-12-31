@@ -136,8 +136,17 @@ function RegistrationFormEntriesPage() {
           >
             <div className="flex justify-between items-start gap-3">
               <div className="min-w-0 flex-1">
-                <p className="font-semibold break-words">{e.name}</p>
-                <p className="text-sm text-gray-600 break-words">{e.phone}</p>
+                {e.name ? (
+                  <>
+                    <p className="font-semibold break-words">{e.name}</p>
+                    <p className="text-sm text-gray-600 break-words">{e.phone}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-semibold break-words">{e.phone}</p>
+                    <p className="text-sm text-gray-500 italic">No name given</p>
+                  </>
+                )}
                 {e.email && <p className="text-sm text-gray-600 break-all">{e.email}</p>}
               </div>
               {e.age != null && (
@@ -203,9 +212,11 @@ function RegistrationFormEntriesPage() {
                   isUnmatchedInternalClaim(e) ? "border-l-4 border-l-red-600" : ""
                 }`}
               >
-                <td className="p-3 font-medium">{e.name}</td>
+                <td className="p-3 font-medium">
+                  {e.name ?? <span className="text-gray-500 italic font-normal">No name given</span>}
+                </td>
                 <td className="p-3">{e.age ?? "-"}</td>
-                <td className="p-3">{e.phone}</td>
+                <td className={`p-3 ${!e.name ? "font-semibold" : ""}`}>{e.phone}</td>
                 <td className="p-3">{e.email ?? "-"}</td>
                 <td className="p-3">
                   <span
