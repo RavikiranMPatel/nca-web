@@ -40,6 +40,24 @@ export interface Tenant {
 
 let cached: E2EEnv | null = null;
 
+const DEFAULT_WEB_BASE = "http://localhost:5173";
+
+/**
+ * The single place that decides which frontend the suite talks to: the
+ * E2E_WEB_PORT override, falling back to .env.test's E2E_WEB_BASE, falling
+ * back to http://localhost:5173. playwright.config.ts and config() both read
+ * webBase through here (config() calls it while building `cached`; the config
+ * file just uses the already-resolved config().webBase) so they can't disagree
+ * about which port is live — the thing that broke tournament-list.spec.ts,
+ * section-14.spec.ts and section-16.spec.ts when the config's own override
+ * lived only in playwright.config.ts and those specs read .env.test directly.
+ */
+export function resolveWebBase(configuredBase?: string): string {
+  const base = configuredBase || DEFAULT_WEB_BASE;
+  const port = process.env.E2E_WEB_PORT;
+  return port ? base.replace(/:\d+$/, `:${port}`) : base;
+}
+
 /**
  * Reads .env.test — a gitignored file (.gitignore:26, `.env.*`) holding the two
  * local test-academy logins. It is NOT committed and NOT shared; regenerate it
@@ -72,7 +90,7 @@ export function config(): E2EEnv {
 
   cached = {
     apiBase: need("E2E_API_BASE"),
-    webBase: need("E2E_WEB_BASE"),
+    webBase: resolveWebBase(raw["E2E_WEB_BASE"]),
     a: {
       slug: need("E2E_A_SLUG"),
       origin: need("E2E_A_ORIGIN"),

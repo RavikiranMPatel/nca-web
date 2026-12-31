@@ -3,6 +3,16 @@ import { config as loadEnv } from "./e2e/fixtures/env";
 
 const env = loadEnv();
 
+// env.webBase is already the fully resolved value (E2E_WEB_PORT override,
+// falling back to .env.test's E2E_WEB_BASE, falling back to :5173 — see
+// resolveWebBase in e2e/fixtures/env.ts). Reading it straight from env here,
+// rather than re-deriving a port locally, is what keeps this file and any
+// spec that calls config().webBase directly (tournament-list.spec.ts,
+// section-14.spec.ts, section-16.spec.ts) from disagreeing about which server
+// is live.
+const webBase = env.webBase;
+const WEB_PORT = new URL(webBase).port || "5173";
+
 // ── Hard safety gate ────────────────────────────────────────────────────────
 // CLAUDE.md hard rule 5: testing never runs against production. This suite
 // creates, scores and deletes matches, so a non-local target would be writing
@@ -41,15 +51,15 @@ export default defineConfig({
     ["json", { outputFile: "e2e/report/results.json" }],
   ],
   use: {
-    baseURL: env.webBase,
+    baseURL: webBase,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
   },
   // Vite dev server, pointed at the TEST backend (8081), not the everyday one.
   webServer: {
-    command: "npm run dev -- --port 5173 --strictPort",
-    url: env.webBase,
+    command: `npm run dev -- --port ${WEB_PORT} --strictPort`,
+    url: webBase,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     env: { VITE_API_PROXY_TARGET: env.apiBase },
