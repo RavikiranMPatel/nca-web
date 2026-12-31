@@ -1,0 +1,317 @@
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { CheckCircle2, Clock, MessageCircle, XCircle } from "lucide-react";
+import publicApi from "../api/publicApi";
+import { getImageUrl } from "../utils/imageUrl";
+import {
+  publicRegistrationApi,
+  buildPaymentWhatsAppLink,
+  type PublicRegistrationFormView,
+} from "../api/registrationApi";
+
+// No "existing student" acknowledgement here deliberately: the submit response no
+// longer carries a roster-match flag (it was a free lookup oracle — see the security
+// audit), so all this page can know is whether the submission itself succeeded.
+
+// Mobile Safari zooms the viewport when a focused input's font is under 16px —
+// text-base (16px) on every field below is deliberate, not a style default.
+const fieldClass =
+  "border border-gray-300 px-4 py-3 w-full rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent";
+const labelClass = "block text-sm font-medium text-gray-700 mb-1.5";
+
+function PublicRegistrationPage() {
+  const { publicId } = useParams<{ publicId: string }>();
+  const [form, setForm] = useState<PublicRegistrationFormView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [academyName, setAcademyName] = useState("Cricket Academy");
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+
+  const [name, setName] = useState("");
+  const [age, setAge] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [address, setAddress] = useState("");
+  const [website, setWebsite] = useState(""); // honeypot
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    if (!publicId) return;
+    publicRegistrationApi
+      .getForm(publicId)
+      .then(setForm)
+      .catch(() => setNotFound(true))
+      .finally(() => setLoading(false));
+
+    publicApi
+      .get("/settings/public")
+      .then((res) => {
+        setLogoUrl(res.data?.LOGO_URL || null);
+        setAcademyName(res.data?.ACADEMY_NAME || "Cricket Academy");
+      })
+      .catch(() => {});
+  }, [publicId]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!publicId || !form) return;
+    setError("");
+
+    if (!name.trim() || !phone.trim() || !email.trim()) {
+      setError("Name, phone and email are required");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await publicRegistrationApi.submit(publicId, {
+        name: name.trim(),
+        age: age ? Number(age) : null,
+        phone: phone.trim(),
+        email: email.trim(),
+        address: address.trim() || undefined,
+        website,
+      });
+      setSubmitted(true);
+    } catch (err: any) {
+      if (err?.response?.status === 429) {
+        setError("Too many submissions from this network. Please try again later.");
+      } else {
+        setError(err?.response?.data?.message || "Submission failed. Please try again.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function Branding() {
+    return (
+      <div className="flex flex-col items-center gap-2 mb-6">
+        {logoUrl ? (
+          <img
+            src={getImageUrl(logoUrl) || ""}
+            alt={academyName}
+            className="h-14 object-contain"
+          />
+        ) : null}
+        <p className="text-sm font-semibold tracking-wide text-blue-900/70 uppercase">
+          {academyName}
+        </p>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-gray-500 bg-gradient-to-b from-blue-50 to-white">
+        Loading...
+      </div>
+    );
+  }
+
+  if (notFound || !form) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-gradient-to-b from-blue-50 to-white">
+        <div className="text-center space-y-2">
+          <XCircle className="mx-auto text-gray-400" size={48} />
+          <p className="text-lg font-semibold">This link isn't available</p>
+          <p className="text-gray-500 text-sm">
+            Please check with the academy for an updated link.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const whatsappLink =
+    !form.announcementOnly && form.whatsappNumber
+      ? buildPaymentWhatsAppLink(form.whatsappNumber, form.title, name, phone)
+      : null;
+
+  if (submitted) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-gradient-to-b from-blue-50 to-white">
+        <div className="text-center space-y-4 max-w-sm bg-white rounded-2xl shadow-xl p-8">
+          <CheckCircle2 className="mx-auto text-green-600" size={52} />
+          <p className="text-xl font-bold text-gray-900">Thank you!</p>
+          <p className="text-gray-600 text-[15px] leading-relaxed">
+            We've received your submission for <strong>{form.title}</strong>. A confirmation
+            email is on its way.
+          </p>
+          {whatsappLink && (
+            <a
+              href={whatsappLink}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center justify-center gap-2 bg-green-600 active:bg-green-700 text-white px-4 py-3.5 rounded-xl font-semibold text-base shadow-md"
+            >
+              <MessageCircle size={20} />
+              Send payment screenshot on WhatsApp
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (form.status !== "OPEN") {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-gradient-to-b from-blue-50 to-white">
+        <div className="text-center space-y-3 max-w-sm bg-white rounded-2xl shadow-xl p-8">
+          <Clock className="mx-auto text-gray-400" size={48} />
+          <p className="text-lg font-bold text-gray-900">{form.title}</p>
+          <p className="text-gray-600 text-[15px]">{form.message}</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white py-8 px-4">
+      <div className="max-w-md mx-auto space-y-5">
+        <Branding />
+
+        <div className="bg-white rounded-2xl shadow-lg p-6 space-y-3 border border-blue-900/5">
+          <h1 className="text-2xl font-bold text-gray-900 leading-tight">{form.title}</h1>
+          {form.subject && (
+            <p className="text-blue-800 font-medium text-[15px]">{form.subject}</p>
+          )}
+          <p className="text-gray-600 text-[15px] leading-relaxed whitespace-pre-wrap">
+            {form.body}
+          </p>
+        </div>
+
+        {!form.announcementOnly && (
+          <div className="bg-white rounded-2xl shadow-lg p-6 space-y-4 border border-blue-900/5">
+            <div className="flex items-baseline justify-between">
+              <span className="text-sm font-medium text-gray-500">Registration fee</span>
+              <span className="text-2xl font-bold text-blue-900">₹{form.feeAmount}</span>
+            </div>
+            {form.qrImageUrl && (
+              <img
+                src={form.qrImageUrl}
+                alt="UPI QR code"
+                className="mx-auto w-44 h-44 object-contain border border-gray-200 rounded-xl p-2"
+              />
+            )}
+            <p className="text-sm text-gray-600 text-center leading-relaxed">
+              Scan the QR code to pay, then send us a screenshot on WhatsApp — there's no
+              need to upload anything here.
+            </p>
+            {whatsappLink && (
+              <a
+                href={whatsappLink}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-center gap-2 bg-green-600 active:bg-green-700 text-white px-4 py-3.5 rounded-xl font-semibold text-base shadow-md"
+              >
+                <MessageCircle size={20} />
+                Send payment screenshot on WhatsApp
+              </a>
+            )}
+          </div>
+        )}
+
+        <form
+          onSubmit={submit}
+          className="bg-white rounded-2xl shadow-lg p-6 space-y-5 border border-blue-900/5"
+        >
+          <h2 className="text-lg font-bold text-gray-900">Your details</h2>
+
+          <div>
+            <label className={labelClass}>Name</label>
+            <input
+              className={fieldClass}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="name"
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Age</label>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                className={fieldClass}
+                value={age}
+                onChange={(e) => setAge(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Phone</label>
+              <input
+                type="tel"
+                inputMode="tel"
+                className={fieldClass}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                autoComplete="tel"
+                required
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className={labelClass}>Email</label>
+            <input
+              type="email"
+              inputMode="email"
+              className={fieldClass}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              required
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>Address</label>
+            <textarea
+              className={`${fieldClass} resize-y min-h-[88px]`}
+              rows={3}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </div>
+
+          {/* Honeypot — real users never see or fill this. Visually and from assistive
+              tech it is removed from the flow; a filled value means a bot. */}
+          <div className="absolute -left-[9999px] w-px h-px overflow-hidden" aria-hidden="true">
+            <label htmlFor="website">Website</label>
+            <input
+              id="website"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+            />
+          </div>
+
+          {error && (
+            <p className="text-red-700 bg-red-50 border border-red-100 rounded-lg px-3 py-2 text-sm">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-3.5 bg-blue-800 active:bg-blue-900 text-white rounded-xl font-semibold text-base shadow-md disabled:opacity-50 transition-colors"
+          >
+            {submitting ? "Submitting..." : "Submit"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export default PublicRegistrationPage;

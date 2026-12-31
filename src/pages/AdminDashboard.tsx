@@ -31,6 +31,7 @@ import {
   History,
   CalendarDays,
   X,
+  FileText,
 } from "lucide-react";
 import StatCard from "../components/StatCard";
 import CyclesBehindCard from "../components/CyclesBehindCard";
@@ -471,6 +472,14 @@ function AdminDashboard() {
             onClick={() => navigate("/admin/players")}
             gradient="bg-gradient-to-br from-green-500 to-green-600"
             textLight="text-green-100"
+          />
+          <ActionCard
+            icon={FileText}
+            title="Registration Forms"
+            description="Create shareable forms for camps, trials and announcements"
+            onClick={() => navigate("/admin/registration-forms")}
+            gradient="bg-gradient-to-br from-cyan-500 to-cyan-600"
+            textLight="text-cyan-100"
           />
           {showPerformance && (
             <ActionCard

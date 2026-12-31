@@ -40,6 +40,9 @@ import EnquiryListPage from "./pages/enquiry/EnquiryListPage";
 import AddEnquiryPage from "./pages/enquiry/AddEnquiryPage";
 import EnquiryDetailsPage from "./pages/enquiry/EnquiryDetailsPage";
 import UpdateEnquiryPage from "./pages/enquiry/UpdateEnquiryPage";
+import RegistrationFormsListPage from "./pages/admin/RegistrationFormsListPage";
+import RegistrationFormEntriesPage from "./pages/admin/RegistrationFormEntriesPage";
+import PublicRegistrationPage from "./pages/PublicRegistrationPage";
 import SummerCampList from "./pages/summercamp/SummerCampList";
 import SummerCampCreate from "./pages/summercamp/SummerCampCreate";
 import SummerCampDetails from "./pages/summercamp/SummerCampDetails";
@@ -796,6 +799,31 @@ function App() {
           </ProtectedRoute>
         }
       />
+
+      {/* ================= REGISTRATION FORMS ================= */}
+      <Route
+        path="/admin/registration-forms"
+        element={
+          <ProtectedRoute roles={["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]}>
+            <AppLayout>
+              <RegistrationFormsListPage />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/registration-forms/:publicId/entries"
+        element={
+          <ProtectedRoute roles={["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]}>
+            <AppLayout>
+              <RegistrationFormEntriesPage />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      {/* Public, unauthenticated — the WhatsApp-shared link. No AppLayout: this is a
+          standalone page for an anonymous visitor, same as /player-signup. */}
+      <Route path="/register/:publicId" element={<PublicRegistrationPage />} />
 
       {/* ================= SUMMER CAMPS ================= */}
       <Route
