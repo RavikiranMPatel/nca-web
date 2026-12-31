@@ -14,6 +14,26 @@ function statusBadgeClass(status: RegistrationEntry["paymentStatus"]) {
   return "bg-yellow-100 text-yellow-700";
 }
 
+/**
+ * Claimed and actual phone-match shown together, so a wrong claim ("Claimed internal, no
+ * match found") is visible at verification time rather than discovered later. All four
+ * combinations are labeled — a claimed-external entry whose phone DID match is also worth
+ * flagging, not just the internal-claim case named in the spec.
+ */
+function matchLabel(e: RegistrationEntry): string {
+  const claim = e.claimedInternal ? "Claimed internal" : "Claimed external";
+  const match = e.internal ? "phone matched" : "no match found";
+  return `${claim}, ${match}`;
+}
+
+function matchBadgeClass(e: RegistrationEntry): string {
+  if (e.claimedInternal === e.internal) {
+    return e.internal ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600";
+  }
+  // Claim and match disagree — flag it.
+  return "bg-red-100 text-red-700";
+}
+
 function RegistrationFormEntriesPage() {
   const { publicId } = useParams<{ publicId: string }>();
   const navigate = useNavigate();
@@ -21,7 +41,7 @@ function RegistrationFormEntriesPage() {
   const [entries, setEntries] = useState<RegistrationEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const hasFee = !!form?.feeAmount;
+  const hasFee = !!(form?.feeAmountInternal || form?.feeAmountExternal);
 
   useEffect(() => {
     if (publicId) load(publicId);
@@ -72,11 +92,11 @@ function RegistrationFormEntriesPage() {
         <button onClick={() => navigate("/admin/registration-forms")} className="p-2 hover:bg-gray-100 rounded-full transition">
           <ArrowLeft size={20} />
         </button>
-        <div className="flex-1 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <h1 className="text-2xl font-bold">{form?.title ?? "Entries"}</h1>
+        <div className="flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <h1 className="text-xl sm:text-2xl font-bold break-words">{form?.title ?? "Entries"}</h1>
           <button
             onClick={exportCsv}
-            className="flex items-center gap-2 bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition"
+            className="flex items-center justify-center gap-2 bg-gray-700 text-white px-4 py-2.5 rounded-lg hover:bg-gray-800 transition min-h-[44px]"
           >
             <Download size={18} />
             Export CSV
@@ -91,38 +111,48 @@ function RegistrationFormEntriesPage() {
         </p>
       )}
 
-      {/* MOBILE */}
+      {/* MOBILE — cards, not a squeezed table: a table forces horizontal scroll on a
+          phone no matter how many columns are hidden; cards reflow instead. */}
       <div className="md:hidden space-y-3">
         {entries.map((e) => (
-          <div key={e.publicId} className="bg-white rounded-lg shadow p-4 space-y-2">
-            <div className="flex justify-between items-start gap-2">
-              <div className="min-w-0">
-                <p className="font-semibold truncate">{e.name}</p>
-                <p className="text-sm text-gray-600">{e.phone} · {e.email}</p>
+          <div key={e.publicId} className="bg-white rounded-lg shadow p-4 space-y-3">
+            <div className="flex justify-between items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold break-words">{e.name}</p>
+                <p className="text-sm text-gray-600 break-words">{e.phone}</p>
+                <p className="text-sm text-gray-600 break-all">{e.email}</p>
               </div>
-              <span className={`shrink-0 px-2 py-1 rounded text-xs ${e.internal ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"}`}>
-                {e.internal ? "Existing student" : "External"}
-              </span>
+              {e.age != null && (
+                <span className="shrink-0 text-sm text-gray-500">Age {e.age}</span>
+              )}
             </div>
-            {e.address && <p className="text-sm text-gray-600">{e.address}</p>}
-            {hasFee && (
-              <span className={`inline-block px-2 py-1 rounded text-xs ${statusBadgeClass(e.paymentStatus)}`}>
-                {e.paymentStatus}
+
+            {e.address && <p className="text-sm text-gray-600 break-words">{e.address}</p>}
+
+            <div className="flex flex-wrap gap-2">
+              <span className={`px-2 py-1 rounded text-xs font-medium ${matchBadgeClass(e)}`}>
+                {matchLabel(e)}
               </span>
-            )}
+              {hasFee && (
+                <span className={`px-2 py-1 rounded text-xs font-medium ${statusBadgeClass(e.paymentStatus)}`}>
+                  {e.paymentStatus}
+                </span>
+              )}
+            </div>
+
             {hasFee && e.paymentStatus === "UNVERIFIED" && (
               <div className="flex gap-2 pt-1">
                 <button
                   onClick={() => markStatus(e, "VERIFIED")}
-                  className="flex-1 py-2 bg-green-600 text-white rounded text-sm flex items-center justify-center gap-1"
+                  className="flex-1 min-h-[44px] bg-green-600 text-white rounded text-sm font-medium flex items-center justify-center gap-1 active:bg-green-700"
                 >
-                  <Check size={14} /> Verify
+                  <Check size={16} /> Verify
                 </button>
                 <button
                   onClick={() => markStatus(e, "REJECTED")}
-                  className="flex-1 py-2 bg-red-600 text-white rounded text-sm flex items-center justify-center gap-1"
+                  className="flex-1 min-h-[44px] bg-red-600 text-white rounded text-sm font-medium flex items-center justify-center gap-1 active:bg-red-700"
                 >
-                  <X size={14} /> Reject
+                  <X size={16} /> Reject
                 </button>
               </div>
             )}
@@ -139,7 +169,7 @@ function RegistrationFormEntriesPage() {
               <th className="p-3 text-left">Age</th>
               <th className="p-3 text-left">Phone</th>
               <th className="p-3 text-left">Email</th>
-              <th className="p-3 text-left">Type</th>
+              <th className="p-3 text-left">Claimed / Matched</th>
               {hasFee && <th className="p-3 text-left">Payment</th>}
               {hasFee && <th className="p-3 text-right">Actions</th>}
             </tr>
@@ -151,7 +181,11 @@ function RegistrationFormEntriesPage() {
                 <td className="p-3">{e.age ?? "-"}</td>
                 <td className="p-3">{e.phone}</td>
                 <td className="p-3">{e.email}</td>
-                <td className="p-3">{e.internal ? "Existing student" : "External"}</td>
+                <td className="p-3">
+                  <span className={`px-2 py-1 rounded text-xs font-medium ${matchBadgeClass(e)}`}>
+                    {matchLabel(e)}
+                  </span>
+                </td>
                 {hasFee && (
                   <td className="p-3">
                     <span className={`px-2 py-1 rounded text-xs ${statusBadgeClass(e.paymentStatus)}`}>

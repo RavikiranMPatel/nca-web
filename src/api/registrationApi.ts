@@ -6,8 +6,10 @@ export interface RegistrationForm {
   title: string;
   subject?: string;
   body: string;
-  feeAmount?: number | null;
-  qrImageUrl?: string | null;
+  feeAmountInternal?: number | null;
+  feeAmountExternal?: number | null;
+  bannerHorizontalUrl?: string | null;
+  bannerVerticalUrl?: string | null;
   openDate?: string | null;
   closeDate?: string | null;
   active: boolean;
@@ -20,7 +22,8 @@ export interface RegistrationFormInput {
   title: string;
   subject?: string;
   body: string;
-  feeAmount?: number | null;
+  feeAmountInternal?: number | null;
+  feeAmountExternal?: number | null;
   openDate?: string | null;
   closeDate?: string | null;
   active: boolean;
@@ -33,6 +36,9 @@ export interface RegistrationEntry {
   phone: string;
   email: string;
   address?: string | null;
+  /** What the entrant self-declared on the required radio. */
+  claimedInternal: boolean;
+  /** Whether the phone silently matched an existing player record. */
   internal: boolean;
   paymentStatus: "UNVERIFIED" | "VERIFIED" | "REJECTED";
   submittedAt: string;
@@ -57,17 +63,26 @@ export interface PublicRegistrationFormView {
   title: string;
   subject?: string | null;
   body?: string | null;
-  feeAmount?: number | null;
-  qrImageUrl?: string | null;
+  feeAmountInternal?: number | null;
+  feeAmountExternal?: number | null;
+  bannerHorizontalUrl?: string | null;
+  bannerVerticalUrl?: string | null;
   announcementOnly: boolean;
+  /** Academy-wide UPI QR (AcademySettings → General), present on a fee form. */
+  qrImageUrl?: string | null;
   /** Digits only (e.g. "919141884793"), present on a fee form — build a wa.me link from it. */
   whatsappNumber?: string | null;
 }
 
-function formToFormData(form: RegistrationFormInput, qrImage?: File | null): FormData {
+function formToFormData(
+  form: RegistrationFormInput,
+  bannerHorizontal?: File | null,
+  bannerVertical?: File | null,
+): FormData {
   const fd = new FormData();
   fd.append("form", new Blob([JSON.stringify(form)], { type: "application/json" }));
-  if (qrImage) fd.append("qrImage", qrImage);
+  if (bannerHorizontal) fd.append("bannerHorizontal", bannerHorizontal);
+  if (bannerVertical) fd.append("bannerVertical", bannerVertical);
   return fd;
 }
 
@@ -82,10 +97,14 @@ export const registrationFormsAdminApi = {
     return res.data;
   },
 
-  async create(form: RegistrationFormInput, qrImage?: File | null): Promise<RegistrationForm> {
+  async create(
+    form: RegistrationFormInput,
+    bannerHorizontal?: File | null,
+    bannerVertical?: File | null,
+  ): Promise<RegistrationForm> {
     const res = await api.post<RegistrationForm>(
       "/admin/registration-forms",
-      formToFormData(form, qrImage),
+      formToFormData(form, bannerHorizontal, bannerVertical),
     );
     return res.data;
   },
@@ -93,11 +112,12 @@ export const registrationFormsAdminApi = {
   async update(
     publicId: string,
     form: RegistrationFormInput,
-    qrImage?: File | null,
+    bannerHorizontal?: File | null,
+    bannerVertical?: File | null,
   ): Promise<RegistrationForm> {
     const res = await api.put<RegistrationForm>(
       `/admin/registration-forms/${publicId}`,
-      formToFormData(form, qrImage),
+      formToFormData(form, bannerHorizontal, bannerVertical),
     );
     return res.data;
   },
@@ -171,6 +191,7 @@ export const publicRegistrationApi = {
       phone: string;
       email: string;
       address?: string;
+      claimedInternal: boolean;
       website?: string; // honeypot — always left blank by real users
     },
   ): Promise<PublicRegistrationSubmitResult> {

@@ -12,11 +12,20 @@ const emptyInput: RegistrationFormInput = {
   title: "",
   subject: "",
   body: "",
-  feeAmount: null,
+  feeAmountInternal: null,
+  feeAmountExternal: null,
   openDate: null,
   closeDate: null,
   active: true,
 };
+
+function feeSummary(f: RegistrationForm): string {
+  if (!f.feeAmountInternal && !f.feeAmountExternal) return "Announcement only";
+  const parts: string[] = [];
+  if (f.feeAmountInternal) parts.push(`Existing ₹${f.feeAmountInternal}`);
+  if (f.feeAmountExternal) parts.push(`New ₹${f.feeAmountExternal}`);
+  return parts.join(" · ");
+}
 
 function RegistrationFormsListPage() {
   const navigate = useNavigate();
@@ -25,7 +34,8 @@ function RegistrationFormsListPage() {
   const [showEditor, setShowEditor] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [input, setInput] = useState<RegistrationFormInput>(emptyInput);
-  const [qrImage, setQrImage] = useState<File | null>(null);
+  const [bannerHorizontal, setBannerHorizontal] = useState<File | null>(null);
+  const [bannerVertical, setBannerVertical] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -47,7 +57,8 @@ function RegistrationFormsListPage() {
   function openCreate() {
     setEditingId(null);
     setInput(emptyInput);
-    setQrImage(null);
+    setBannerHorizontal(null);
+    setBannerVertical(null);
     setShowEditor(true);
   }
 
@@ -57,12 +68,14 @@ function RegistrationFormsListPage() {
       title: form.title,
       subject: form.subject ?? "",
       body: form.body,
-      feeAmount: form.feeAmount ?? null,
+      feeAmountInternal: form.feeAmountInternal ?? null,
+      feeAmountExternal: form.feeAmountExternal ?? null,
       openDate: form.openDate ?? null,
       closeDate: form.closeDate ?? null,
       active: form.active,
     });
-    setQrImage(null);
+    setBannerHorizontal(null);
+    setBannerVertical(null);
     setShowEditor(true);
   }
 
@@ -74,16 +87,16 @@ function RegistrationFormsListPage() {
     setSaving(true);
     try {
       if (editingId) {
-        await registrationFormsAdminApi.update(editingId, input, qrImage);
+        await registrationFormsAdminApi.update(editingId, input, bannerHorizontal, bannerVertical);
         toast.success("Form updated");
       } else {
-        await registrationFormsAdminApi.create(input, qrImage);
+        await registrationFormsAdminApi.create(input, bannerHorizontal, bannerVertical);
         toast.success("Form created");
       }
       setShowEditor(false);
       load();
-    } catch {
-      toast.error("Failed to save form");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to save form");
     } finally {
       setSaving(false);
     }
@@ -139,9 +152,7 @@ function RegistrationFormsListPage() {
             <div className="flex justify-between items-start gap-2">
               <div className="min-w-0">
                 <p className="font-semibold truncate">{f.title}</p>
-                <p className="text-sm text-gray-600">
-                  {f.feeAmount ? `₹${f.feeAmount}` : "Announcement only"}
-                </p>
+                <p className="text-sm text-gray-600">{feeSummary(f)}</p>
               </div>
               <span
                 className={`shrink-0 px-2 py-1 rounded text-xs ${f.active ? "bg-green-100 text-green-700" : "bg-gray-200 text-gray-600"}`}
@@ -203,7 +214,7 @@ function RegistrationFormsListPage() {
             {forms.map((f) => (
               <tr key={f.publicId} className="border-t hover:bg-gray-50">
                 <td className="p-3 font-medium">{f.title}</td>
-                <td className="p-3">{f.feeAmount ? `₹${f.feeAmount}` : "Announcement"}</td>
+                <td className="p-3">{feeSummary(f)}</td>
                 <td className="p-3">{f.entryCount}</td>
                 <td className="p-3">
                   <span
@@ -285,31 +296,71 @@ function RegistrationFormsListPage() {
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Fee amount (leave blank for a pure announcement)
-              </label>
-              <input
-                type="number"
-                min={0}
-                className="border p-2 w-full rounded-md"
-                value={input.feeAmount ?? ""}
-                onChange={(e) =>
-                  setInput({ ...input, feeAmount: e.target.value ? Number(e.target.value) : null })
-                }
-              />
-            </div>
-
-            {input.feeAmount != null && input.feeAmount > 0 && (
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium mb-1">UPI QR code image</label>
+                <label className="block text-sm font-medium mb-1">
+                  Fee for existing students (blank = none)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  className="border p-2 w-full rounded-md"
+                  value={input.feeAmountInternal ?? ""}
+                  onChange={(e) =>
+                    setInput({
+                      ...input,
+                      feeAmountInternal: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  Fee for new students (blank = none)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  className="border p-2 w-full rounded-md"
+                  value={input.feeAmountExternal ?? ""}
+                  onChange={(e) =>
+                    setInput({
+                      ...input,
+                      feeAmountExternal: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                />
+              </div>
+            </div>
+            {(input.feeAmountInternal || input.feeAmountExternal) && (
+              <p className="text-xs text-gray-500 -mt-2">
+                Payment uses the UPI QR and WhatsApp number from Academy Settings → General /
+                Contact Info. Saving will fail if either isn't set there.
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  Banner — wide screens (optional)
+                </label>
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={(e) => setQrImage(e.target.files?.[0] ?? null)}
+                  onChange={(e) => setBannerHorizontal(e.target.files?.[0] ?? null)}
                 />
               </div>
-            )}
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  Banner — phones (optional)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setBannerVertical(e.target.files?.[0] ?? null)}
+                />
+              </div>
+            </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>

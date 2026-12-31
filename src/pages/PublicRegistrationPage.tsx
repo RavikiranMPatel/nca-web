@@ -32,6 +32,7 @@ function PublicRegistrationPage() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
+  const [claimedInternal, setClaimedInternal] = useState<boolean | null>(null);
   const [website, setWebsite] = useState(""); // honeypot
 
   const [submitting, setSubmitting] = useState(false);
@@ -64,6 +65,10 @@ function PublicRegistrationPage() {
       setError("Name, phone and email are required");
       return;
     }
+    if (claimedInternal === null) {
+      setError("Please tell us whether you're an existing student");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -73,6 +78,7 @@ function PublicRegistrationPage() {
         phone: phone.trim(),
         email: email.trim(),
         address: address.trim() || undefined,
+        claimedInternal,
         website,
       });
       setSubmitted(true);
@@ -126,8 +132,18 @@ function PublicRegistrationPage() {
     );
   }
 
+  // The fee depends on the radio choice, which the backend doesn't know at GET-form
+  // time — both amounts come down and the frontend picks once claimedInternal is set.
+  const chosenFee =
+    claimedInternal === null
+      ? null
+      : claimedInternal
+        ? form.feeAmountInternal
+        : form.feeAmountExternal;
+  const showPaymentSection = !form.announcementOnly && chosenFee != null && chosenFee > 0;
+
   const whatsappLink =
-    !form.announcementOnly && form.whatsappNumber
+    showPaymentSection && form.whatsappNumber
       ? buildPaymentWhatsAppLink(form.whatsappNumber, form.title, name, phone)
       : null;
 
@@ -174,6 +190,21 @@ function PublicRegistrationPage() {
       <div className="max-w-md mx-auto space-y-5">
         <Branding />
 
+        {form.bannerHorizontalUrl && (
+          <img
+            src={form.bannerHorizontalUrl}
+            alt=""
+            className="hidden md:block w-full rounded-2xl shadow-lg object-cover"
+          />
+        )}
+        {form.bannerVerticalUrl && (
+          <img
+            src={form.bannerVerticalUrl}
+            alt=""
+            className="md:hidden w-full rounded-2xl shadow-lg object-cover"
+          />
+        )}
+
         <div className="bg-white rounded-2xl shadow-lg p-6 space-y-3 border border-blue-900/5">
           <h1 className="text-2xl font-bold text-gray-900 leading-tight">{form.title}</h1>
           {form.subject && (
@@ -184,11 +215,41 @@ function PublicRegistrationPage() {
           </p>
         </div>
 
-        {!form.announcementOnly && (
+        <div className="bg-white rounded-2xl shadow-lg p-5 space-y-3 border border-blue-900/5">
+          <p className="text-sm font-semibold text-gray-900">Are you already a student here?</p>
+          <div className="space-y-2">
+            <label className="flex items-center gap-3 border border-gray-300 rounded-xl px-4 py-3 cursor-pointer has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+              <input
+                type="radio"
+                name="claimedInternal"
+                form="registration-form"
+                checked={claimedInternal === true}
+                onChange={() => setClaimedInternal(true)}
+                required
+                className="w-4 h-4 text-blue-600"
+              />
+              <span className="text-[15px] text-gray-800">I am an existing student</span>
+            </label>
+            <label className="flex items-center gap-3 border border-gray-300 rounded-xl px-4 py-3 cursor-pointer has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+              <input
+                type="radio"
+                name="claimedInternal"
+                form="registration-form"
+                checked={claimedInternal === false}
+                onChange={() => setClaimedInternal(false)}
+                required
+                className="w-4 h-4 text-blue-600"
+              />
+              <span className="text-[15px] text-gray-800">I am new to the academy</span>
+            </label>
+          </div>
+        </div>
+
+        {showPaymentSection && (
           <div className="bg-white rounded-2xl shadow-lg p-6 space-y-4 border border-blue-900/5">
             <div className="flex items-baseline justify-between">
               <span className="text-sm font-medium text-gray-500">Registration fee</span>
-              <span className="text-2xl font-bold text-blue-900">₹{form.feeAmount}</span>
+              <span className="text-2xl font-bold text-blue-900">₹{chosenFee}</span>
             </div>
             {form.qrImageUrl && (
               <img
@@ -216,6 +277,7 @@ function PublicRegistrationPage() {
         )}
 
         <form
+          id="registration-form"
           onSubmit={submit}
           className="bg-white rounded-2xl shadow-lg p-6 space-y-5 border border-blue-900/5"
         >
