@@ -148,6 +148,11 @@ export const registrationFormsAdminApi = {
     await api.delete(`/admin/registration-forms/${publicId}`);
   },
 
+  /** Distinct from remove() — permanently deletes a form AND its entries. SUPER_ADMIN only. */
+  async forceDelete(publicId: string): Promise<void> {
+    await api.delete(`/admin/registration-forms/${publicId}/force-delete`);
+  },
+
   async getEntries(publicId: string): Promise<RegistrationEntry[]> {
     const res = await api.get<RegistrationEntry[]>(
       `/admin/registration-forms/${publicId}/entries`,

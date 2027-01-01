@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
-import { ArrowLeft, Plus, Copy, Pencil, Users, Power, MessageCircle, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, Copy, Pencil, Users, Power, MessageCircle, Trash2, AlertTriangle, Download, X } from "lucide-react";
 import {
   registrationFormsAdminApi,
   type RegistrationForm,
@@ -47,6 +47,16 @@ function RegistrationFormsListPage() {
   const [bannerHorizontal, setBannerHorizontal] = useState<File | null>(null);
   const [bannerVertical, setBannerVertical] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const role = localStorage.getItem("userRole");
+  const isSuperAdmin = role === "ROLE_SUPER_ADMIN";
+
+  // Distinct from the ordinary delete/deactivate button — only offered once a form is
+  // already deactivated (i.e. it has entries and an admin already took the first step),
+  // and only to a Super Admin.
+  const [forceDeleteTarget, setForceDeleteTarget] = useState<RegistrationForm | null>(null);
+  const [forceDeleteConfirmText, setForceDeleteConfirmText] = useState("");
+  const [forceDeleting, setForceDeleting] = useState(false);
 
   useEffect(() => {
     load();
@@ -148,6 +158,31 @@ function RegistrationFormsListPage() {
     }
   }
 
+  function openForceDelete(form: RegistrationForm) {
+    setForceDeleteTarget(form);
+    setForceDeleteConfirmText("");
+  }
+
+  function closeForceDelete() {
+    setForceDeleteTarget(null);
+    setForceDeleteConfirmText("");
+  }
+
+  async function confirmForceDelete() {
+    if (!forceDeleteTarget) return;
+    setForceDeleting(true);
+    try {
+      await registrationFormsAdminApi.forceDelete(forceDeleteTarget.publicId);
+      toast.success(`"${forceDeleteTarget.title}" and its entries were permanently deleted`);
+      closeForceDelete();
+      load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to delete form");
+    } finally {
+      setForceDeleting(false);
+    }
+  }
+
   function copyLink(link: string) {
     navigator.clipboard.writeText(link);
     toast.success("Link copied");
@@ -235,6 +270,15 @@ function RegistrationFormsListPage() {
               >
                 <Trash2 size={14} /> Delete
               </button>
+              {isSuperAdmin && !f.active && f.entryCount > 0 && (
+                <button
+                  onClick={() => openForceDelete(f)}
+                  title="Permanently delete this form and its entries"
+                  className="flex-1 py-2 bg-red-900 text-white rounded text-sm flex items-center justify-center gap-1"
+                >
+                  <AlertTriangle size={14} /> Delete Permanently
+                </button>
+              )}
             </div>
           </div>
         ))}
@@ -301,6 +345,15 @@ function RegistrationFormsListPage() {
                   >
                     Delete
                   </button>
+                  {isSuperAdmin && !f.active && f.entryCount > 0 && (
+                    <button
+                      onClick={() => openForceDelete(f)}
+                      title="Permanently delete this form and its entries"
+                      className="px-3 py-1 bg-red-900 text-white rounded hover:bg-red-950"
+                    >
+                      Delete Permanently
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -493,6 +546,84 @@ function RegistrationFormsListPage() {
               >
                 {saving ? "Saving..." : "Save"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {forceDeleteTarget && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-sm">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-red-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 bg-red-100 rounded-full flex items-center justify-center">
+                  <AlertTriangle size={15} className="text-red-700" />
+                </div>
+                <h3 className="font-semibold text-slate-900">Delete Form Permanently</h3>
+              </div>
+              <button
+                onClick={closeForceDelete}
+                disabled={forceDeleting}
+                className="text-slate-400 hover:text-slate-600 transition p-1 disabled:opacity-50"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-sm text-red-700 font-medium">
+                This will permanently delete "{forceDeleteTarget.title}" and destroy all{" "}
+                {forceDeleteTarget.entryCount}{" "}
+                {forceDeleteTarget.entryCount === 1 ? "entry" : "entries"} submitted to it.
+                This cannot be undone.
+              </p>
+
+              <button
+                onClick={() =>
+                  registrationFormsAdminApi.downloadEntriesCsv(
+                    forceDeleteTarget.publicId,
+                    forceDeleteTarget.title,
+                  )
+                }
+                className="w-full flex items-center justify-center gap-1.5 py-2.5 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 transition"
+              >
+                <Download size={15} /> Download entries as CSV first
+              </button>
+
+              <div>
+                <label className="text-xs font-medium text-gray-500 block mb-1">
+                  Type the form title to confirm:{" "}
+                  <span className="font-semibold text-gray-700">{forceDeleteTarget.title}</span>
+                </label>
+                <input
+                  value={forceDeleteConfirmText}
+                  onChange={(e) => setForceDeleteConfirmText(e.target.value)}
+                  placeholder="Type the form title exactly"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-red-100 focus:border-red-400"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  onClick={closeForceDelete}
+                  disabled={forceDeleting}
+                  className="flex-1 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 transition disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={confirmForceDelete}
+                  disabled={forceDeleting || forceDeleteConfirmText.trim() !== forceDeleteTarget.title.trim()}
+                  className="flex-1 py-2.5 text-sm font-medium text-white bg-red-700 rounded-lg hover:bg-red-800 transition flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {forceDeleting ? (
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <Trash2 size={14} />
+                  )}
+                  {forceDeleting ? "Deleting..." : "Delete Permanently"}
+                </button>
+              </div>
             </div>
           </div>
         </div>
