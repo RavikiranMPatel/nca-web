@@ -14,10 +14,20 @@ const emptyInput: RegistrationFormInput = {
   body: "",
   feeAmountInternal: null,
   feeAmountExternal: null,
+  audience: "BOTH",
+  intentionallyFree: false,
   openDate: null,
   closeDate: null,
   active: true,
 };
+
+function needsInternalFee(audience: RegistrationFormInput["audience"]): boolean {
+  return audience !== "NEW_ONLY";
+}
+
+function needsExternalFee(audience: RegistrationFormInput["audience"]): boolean {
+  return audience !== "EXISTING_ONLY";
+}
 
 function feeSummary(f: RegistrationForm): string {
   if (!f.feeAmountInternal && !f.feeAmountExternal) return "Announcement only";
@@ -70,6 +80,8 @@ function RegistrationFormsListPage() {
       body: form.body,
       feeAmountInternal: form.feeAmountInternal ?? null,
       feeAmountExternal: form.feeAmountExternal ?? null,
+      audience: form.audience,
+      intentionallyFree: form.intentionallyFree,
       openDate: form.openDate ?? null,
       closeDate: form.closeDate ?? null,
       active: form.active,
@@ -82,6 +94,13 @@ function RegistrationFormsListPage() {
   async function save() {
     if (!input.title.trim() || !input.body.trim()) {
       toast.error("Title and body are required");
+      return;
+    }
+    const hasRequiredFee =
+      (needsInternalFee(input.audience) && !!input.feeAmountInternal) ||
+      (needsExternalFee(input.audience) && !!input.feeAmountExternal);
+    if (!hasRequiredFee && !input.intentionallyFree) {
+      toast.error('Set a fee for this audience, or check "This form is free".');
       return;
     }
     setSaving(true);
@@ -326,47 +345,85 @@ function RegistrationFormsListPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Fee for existing students (blank = none)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  className="border p-2 w-full rounded-md"
-                  value={input.feeAmountInternal ?? ""}
-                  onChange={(e) =>
-                    setInput({
-                      ...input,
-                      feeAmountInternal: e.target.value ? Number(e.target.value) : null,
-                    })
-                  }
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Fee for new students (blank = none)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  className="border p-2 w-full rounded-md"
-                  value={input.feeAmountExternal ?? ""}
-                  onChange={(e) =>
-                    setInput({
-                      ...input,
-                      feeAmountExternal: e.target.value ? Number(e.target.value) : null,
-                    })
-                  }
-                />
-              </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Audience</label>
+              <select
+                className="border p-2 w-full rounded-md"
+                value={input.audience}
+                onChange={(e) => {
+                  const audience = e.target.value as RegistrationFormInput["audience"];
+                  setInput({
+                    ...input,
+                    audience,
+                    feeAmountInternal: needsInternalFee(audience) ? input.feeAmountInternal : null,
+                    feeAmountExternal: needsExternalFee(audience) ? input.feeAmountExternal : null,
+                  });
+                }}
+              >
+                <option value="BOTH">Both — visitor picks existing or new</option>
+                <option value="EXISTING_ONLY">Existing students only</option>
+                <option value="NEW_ONLY">New students only</option>
+              </select>
+            </div>
+
+            <div className={`grid gap-3 ${input.audience === "BOTH" ? "grid-cols-2" : "grid-cols-1"}`}>
+              {needsInternalFee(input.audience) && (
+                <div>
+                  <label className="block text-sm font-medium mb-1">
+                    Fee for existing students (blank = none)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    className="border p-2 w-full rounded-md"
+                    value={input.feeAmountInternal ?? ""}
+                    onChange={(e) =>
+                      setInput({
+                        ...input,
+                        feeAmountInternal: e.target.value ? Number(e.target.value) : null,
+                      })
+                    }
+                  />
+                </div>
+              )}
+              {needsExternalFee(input.audience) && (
+                <div>
+                  <label className="block text-sm font-medium mb-1">
+                    Fee for new students (blank = none)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    className="border p-2 w-full rounded-md"
+                    value={input.feeAmountExternal ?? ""}
+                    onChange={(e) =>
+                      setInput({
+                        ...input,
+                        feeAmountExternal: e.target.value ? Number(e.target.value) : null,
+                      })
+                    }
+                  />
+                </div>
+              )}
             </div>
             {(input.feeAmountInternal || input.feeAmountExternal) && (
               <p className="text-xs text-gray-500 -mt-2">
                 Payment uses the UPI QR and WhatsApp number from Academy Settings → General /
                 Contact Info. Saving will fail if either isn't set there.
               </p>
+            )}
+            {!(
+              (needsInternalFee(input.audience) && input.feeAmountInternal) ||
+              (needsExternalFee(input.audience) && input.feeAmountExternal)
+            ) && (
+              <label className="flex items-center gap-2 text-sm -mt-2">
+                <input
+                  type="checkbox"
+                  checked={input.intentionallyFree}
+                  onChange={(e) => setInput({ ...input, intentionallyFree: e.target.checked })}
+                />
+                This form is free — no fee for {input.audience === "BOTH" ? "either audience" : "this audience"}
+              </label>
             )}
 
             <div className="grid grid-cols-2 gap-3">

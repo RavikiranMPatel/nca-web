@@ -54,7 +54,12 @@ function PublicRegistrationPage() {
     if (!publicId) return;
     publicRegistrationApi
       .getForm(publicId)
-      .then(setForm)
+      .then((f) => {
+        setForm(f);
+        // EXISTING_ONLY/NEW_ONLY forms have no radio — audience fixes the path up front.
+        if (f.audience === "EXISTING_ONLY") setClaimedInternal(true);
+        else if (f.audience === "NEW_ONLY") setClaimedInternal(false);
+      })
       .catch(() => setNotFound(true))
       .finally(() => setLoading(false));
 
@@ -299,35 +304,37 @@ function PublicRegistrationPage() {
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-lg p-5 space-y-3 border border-blue-900/5">
-          <p className="text-sm font-semibold text-gray-900">Are you already a student here?</p>
-          <div className="space-y-2">
-            <label className="flex items-center gap-3 border border-gray-300 rounded-xl px-4 py-3 cursor-pointer has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
-              <input
-                type="radio"
-                name="claimedInternal"
-                form="registration-form"
-                checked={claimedInternal === true}
-                onChange={() => setClaimedInternal(true)}
-                required
-                className="w-4 h-4 text-blue-600"
-              />
-              <span className="text-[15px] text-gray-800">I am an existing student</span>
-            </label>
-            <label className="flex items-center gap-3 border border-gray-300 rounded-xl px-4 py-3 cursor-pointer has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
-              <input
-                type="radio"
-                name="claimedInternal"
-                form="registration-form"
-                checked={claimedInternal === false}
-                onChange={() => setClaimedInternal(false)}
-                required
-                className="w-4 h-4 text-blue-600"
-              />
-              <span className="text-[15px] text-gray-800">I am new to the academy</span>
-            </label>
+        {form.audience === "BOTH" && (
+          <div className="bg-white rounded-2xl shadow-lg p-5 space-y-3 border border-blue-900/5">
+            <p className="text-sm font-semibold text-gray-900">Are you already a student here?</p>
+            <div className="space-y-2">
+              <label className="flex items-center gap-3 border border-gray-300 rounded-xl px-4 py-3 cursor-pointer has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                <input
+                  type="radio"
+                  name="claimedInternal"
+                  form="registration-form"
+                  checked={claimedInternal === true}
+                  onChange={() => setClaimedInternal(true)}
+                  required
+                  className="w-4 h-4 text-blue-600"
+                />
+                <span className="text-[15px] text-gray-800">I am an existing student</span>
+              </label>
+              <label className="flex items-center gap-3 border border-gray-300 rounded-xl px-4 py-3 cursor-pointer has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                <input
+                  type="radio"
+                  name="claimedInternal"
+                  form="registration-form"
+                  checked={claimedInternal === false}
+                  onChange={() => setClaimedInternal(false)}
+                  required
+                  className="w-4 h-4 text-blue-600"
+                />
+                <span className="text-[15px] text-gray-800">I am new to the academy</span>
+              </label>
+            </div>
           </div>
-        </div>
+        )}
 
         {showPaymentSection && (
           <div className="bg-white rounded-2xl shadow-lg p-6 space-y-4 border border-blue-900/5">

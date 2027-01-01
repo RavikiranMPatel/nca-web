@@ -1,6 +1,9 @@
 import api from "./axios";
 import publicApi from "./publicApi";
 
+/** Who a form is open to. BOTH shows the radio; EXISTING_ONLY/NEW_ONLY skip it entirely. */
+export type RegistrationAudience = "BOTH" | "EXISTING_ONLY" | "NEW_ONLY";
+
 export interface RegistrationForm {
   publicId: string;
   title: string;
@@ -8,6 +11,8 @@ export interface RegistrationForm {
   body: string;
   feeAmountInternal?: number | null;
   feeAmountExternal?: number | null;
+  audience: RegistrationAudience;
+  intentionallyFree: boolean;
   bannerHorizontalUrl?: string | null;
   bannerVerticalUrl?: string | null;
   openDate?: string | null;
@@ -24,6 +29,8 @@ export interface RegistrationFormInput {
   body: string;
   feeAmountInternal?: number | null;
   feeAmountExternal?: number | null;
+  audience: RegistrationAudience;
+  intentionallyFree: boolean;
   openDate?: string | null;
   closeDate?: string | null;
   active: boolean;
@@ -72,6 +79,7 @@ export interface PublicRegistrationFormView {
   body?: string | null;
   feeAmountInternal?: number | null;
   feeAmountExternal?: number | null;
+  audience: RegistrationAudience;
   bannerHorizontalUrl?: string | null;
   bannerVerticalUrl?: string | null;
   announcementOnly: boolean;
