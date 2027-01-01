@@ -79,7 +79,6 @@ import MerchandisePage from "./pages/admin/MerchandisePage";
 import MonthSummaryPage from "./pages/admin/MonthSummaryPage";
 // import PlayerCoachingPage from "./pages/player/PlayerCoachingPage"; // disabled 2026-07-31 — Coaching tab hidden pending content strategy
 import CoachingDashboardPage from "./pages/coaching/CoachingDashboardPage";
-import PlayerCoachingViewPage from "./pages/player/PlayerCoachingViewPage";
 import UserFormPage from "./pages/UserFormPage";
 import MatchSetupPage from "./pages/scoring/MatchSetupPage";
 import LiveScorerPage from "./pages/scoring/LiveScorerPage";
@@ -669,18 +668,6 @@ function App() {
           <ProtectedRoute roles={["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]}>
             <AppLayout>
               <SlotTemplateManagement />
-            </AppLayout>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/my-coaching"
-        element={
-          <ProtectedRoute
-            roles={["ROLE_PLAYER", "ROLE_ADMIN", "ROLE_SUPER_ADMIN"]}
-          >
-            <AppLayout>
-              <PlayerCoachingViewPage />
             </AppLayout>
           </ProtectedRoute>
         }

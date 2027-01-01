@@ -441,18 +441,6 @@ function Navbar() {
                         {userRole === "ROLE_PLAYER" && isAuthenticated && (
                           <button
                             onClick={() => {
-                              navigate("/my-coaching");
-                              setUserMenuOpen(false);
-                            }}
-                            className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition"
-                          >
-                            <span className="text-base leading-none">🏋️</span>My
-                            Coaching
-                          </button>
-                        )}
-                        {userRole === "ROLE_PLAYER" && isAuthenticated && (
-                          <button
-                            onClick={() => {
                               navigate("/my-stats");
                               setUserMenuOpen(false);
                             }}
@@ -693,19 +681,6 @@ function Navbar() {
                   active={location.pathname === "/my-subscription"}
                   onClick={() => {
                     navigate("/my-subscription");
-                    setMobileOpen(false);
-                  }}
-                  iconBg="#f3f4f6"
-                  iconColor="#374151"
-                />
-              )}
-              {userRole === "ROLE_PLAYER" && (
-                <DrawerItem
-                  icon={User}
-                  label="My Coaching"
-                  active={location.pathname === "/my-coaching"}
-                  onClick={() => {
-                    navigate("/my-coaching");
                     setMobileOpen(false);
                   }}
                   iconBg="#f3f4f6"
