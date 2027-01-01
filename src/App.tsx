@@ -53,6 +53,8 @@ import SummerCampAttendance from "./pages/summercamp/SummerCampAttendance";
 import SummerCampEnrollmentDetail from "./pages/summercamp/SummerCampEnrollmentDetail";
 import PlayerAttendanceHistoryPage from "./pages/regular-camp-attendance/PlayerAttendanceHistoryPage";
 import PlayerAnalysisPage from "./pages/player/PlayerAnalysisPage";
+import PlayerDrillsTab from "./pages/player/PlayerDrillsTab";
+import DrillRecordingPage from "./pages/drills/DrillRecordingPage";
 import PlayerAssessmentDashboardPage from "./pages/player/PlayerAssessmentDashboardPage";
 import PlayerFeesTab from "./pages/player/PlayerFeesTab";
 import PlayerAttendanceReportTab from "./pages/player/PlayerAttendanceReportTab";
@@ -268,6 +270,16 @@ function App() {
           <ProtectedRoute roles={["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]}>
             <AppLayout>
               <AttendancePage />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/drills"
+        element={
+          <ProtectedRoute roles={["ROLE_ADMIN", "ROLE_SUPER_ADMIN"]}>
+            <AppLayout>
+              <DrillRecordingPage />
             </AppLayout>
           </ProtectedRoute>
         }
@@ -590,6 +602,7 @@ function App() {
         <Route path="info" element={<PlayerInfoPage />} />
         <Route path="stats" element={<PlayerStatsPage />} />
         <Route path="analysis" element={<PlayerAnalysisPage />} />
+        <Route path="drills" element={<PlayerDrillsTab />} />
         <Route path="attendance-report" element={<PlayerAttendanceReportTab />} />
         <Route
           path="fees"

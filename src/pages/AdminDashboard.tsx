@@ -9,6 +9,7 @@ import {
   Settings,
   TrendingUp,
   Send,
+  Dumbbell,
 } from "lucide-react";
 import {
   Users,
@@ -661,6 +662,13 @@ function AdminDashboard() {
             description="Take and manage daily attendance"
             onClick={() => navigate("/admin/attendance")}
             iconColor="text-green-600"
+          />
+          <PlainCard
+            icon={Dumbbell}
+            title="Drills"
+            description="Record practice and nets drill assessments by batch"
+            onClick={() => navigate("/admin/drills")}
+            iconColor="text-indigo-600"
           />
           {showCamps && (
             <ActionCard

@@ -36,6 +36,8 @@ function PlayerOverviewPage() {
     ? "Stats"
     : location.pathname.includes("/analysis")
       ? "Analysis"
+      : location.pathname.includes("/drills")
+        ? "Drills"
       : location.pathname.includes("/attendance-report")
         ? "Attendance"
         : location.pathname.includes("/fees")
@@ -120,6 +122,15 @@ function PlayerOverviewPage() {
               }
             >
               Analysis
+            </TabButton>
+
+            <TabButton
+              active={activeTab === "Drills"}
+              onClick={() =>
+                navigate(`/admin/players/${playerPublicId}/drills`)
+              }
+            >
+              Drills
             </TabButton>
 
             {isSuperAdmin && (
