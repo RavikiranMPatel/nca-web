@@ -4,6 +4,7 @@ import { toast } from "react-hot-toast";
 import { Plus, Trash2, X } from "lucide-react";
 import DrillAssessmentChips from "../../components/drill-component/DrillAssessmentChips";
 import DrillWeeklyReport from "../../components/drill-component/DrillWeeklyReport";
+import DrillWeekCompare from "../../components/drill-component/DrillWeekCompare";
 import {
   drillService,
   CATEGORY_LABELS,
@@ -34,7 +35,7 @@ function formatDate(iso: string): string {
   });
 }
 
-type View = "REPORT" | "LOG";
+type View = "REPORT" | "COMPARE" | "LOG";
 
 function PlayerDrillsTab() {
   const { playerPublicId } = useParams<{ playerPublicId: string }>();
@@ -150,6 +151,14 @@ function PlayerDrillsTab() {
           Weekly Report
         </button>
         <button
+          onClick={() => setView("COMPARE")}
+          className={`flex-1 h-10 rounded-lg text-sm font-semibold transition ${
+            view === "COMPARE" ? "bg-indigo-600 text-white" : "bg-white text-gray-600 border border-gray-200"
+          }`}
+        >
+          Compare
+        </button>
+        <button
           onClick={() => setView("LOG")}
           className={`flex-1 h-10 rounded-lg text-sm font-semibold transition ${
             view === "LOG" ? "bg-indigo-600 text-white" : "bg-white text-gray-600 border border-gray-200"
@@ -160,6 +169,7 @@ function PlayerDrillsTab() {
       </div>
 
       {view === "REPORT" && <DrillWeeklyReport playerPublicId={playerPublicId} />}
+      {view === "COMPARE" && <DrillWeekCompare playerPublicId={playerPublicId} />}
 
       {view === "LOG" && showForm && (
         <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">

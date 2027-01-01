@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { toast } from "react-hot-toast";
-import { ChevronLeft, ChevronRight, AlertTriangle, TrendingUp, TrendingDown } from "lucide-react";
+import { ChevronLeft, ChevronRight, AlertTriangle, TrendingUp, TrendingDown, Mail, X } from "lucide-react";
+import api from "../../api/axios";
 import {
   drillService,
   CATEGORY_LABELS,
@@ -41,7 +42,7 @@ function formatRange(startIso: string, endIso: string): string {
   return `${start} – ${end}`;
 }
 
-function AssessmentChip({ assessment }: { assessment?: string }) {
+export function AssessmentChip({ assessment }: { assessment?: string }) {
   if (!assessment) {
     return (
       <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-400 border border-dashed border-slate-300">
@@ -57,7 +58,7 @@ function AssessmentChip({ assessment }: { assessment?: string }) {
   );
 }
 
-function DrillRow({ row, highlightGap = false }: { row: DrillWeekRow; highlightGap?: boolean }) {
+export function DrillRow({ row, highlightGap = false }: { row: DrillWeekRow; highlightGap?: boolean }) {
   return (
     <div
       className={`rounded-lg border p-2.5 ${
@@ -81,6 +82,15 @@ function DrillWeeklyReport({ playerPublicId }: Props) {
   const [report, setReport] = useState<WeeklyDrillReport | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const role = localStorage.getItem("userRole");
+  const isSuperAdmin = role === "ROLE_SUPER_ADMIN";
+
+  const [playerEmail, setPlayerEmail] = useState<string | null>(null);
+  const [showEmailConfirm, setShowEmailConfirm] = useState(false);
+  const [emailReportAddress, setEmailReportAddress] = useState("");
+  const [emailWeekOf, setEmailWeekOf] = useState("");
+  const [sendingEmailReport, setSendingEmailReport] = useState(false);
+
   const load = useCallback(() => {
     setLoading(true);
     drillService
@@ -93,6 +103,33 @@ function DrillWeeklyReport({ playerPublicId }: Props) {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!playerPublicId || !isSuperAdmin) return;
+    api
+      .get(`/admin/players/${playerPublicId}`)
+      .then((res) => setPlayerEmail(res.data.email ?? null))
+      .catch(() => setPlayerEmail(null));
+  }, [playerPublicId, isSuperAdmin]);
+
+  const emailReportAddressChanged =
+    emailReportAddress.trim() !== "" &&
+    emailReportAddress.trim() !== (playerEmail ?? "").trim();
+
+  const handleSendEmailReport = async () => {
+    if (!playerPublicId) return;
+    setSendingEmailReport(true);
+    try {
+      const res = await drillService.emailWeeklyReport(playerPublicId, emailReportAddress, emailWeekOf);
+      toast.success(`Weekly drills report sent to ${res.sentTo}`);
+      setShowEmailConfirm(false);
+      if (emailReportAddressChanged) setPlayerEmail(res.sentTo);
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Failed to send weekly drills report");
+    } finally {
+      setSendingEmailReport(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -116,6 +153,20 @@ function DrillWeeklyReport({ playerPublicId }: Props) {
           <ChevronRight size={18} />
         </button>
       </div>
+
+      {isSuperAdmin && report?.hasData && (
+        <button
+          onClick={() => {
+            setEmailReportAddress(playerEmail ?? "");
+            setEmailWeekOf(report.weekStart);
+            setShowEmailConfirm(true);
+          }}
+          title="Email this week's drill report to the parent"
+          className="w-full flex items-center justify-center gap-1.5 px-3 py-2.5 border border-gray-300 text-gray-700 rounded-lg font-medium text-sm hover:bg-gray-50 transition"
+        >
+          <Mail size={15} /> Email Report
+        </button>
+      )}
 
       {loading ? (
         <div className="text-center py-10">
@@ -230,6 +281,87 @@ function DrillWeeklyReport({ playerPublicId }: Props) {
             );
           })}
         </>
+      )}
+
+      {showEmailConfirm && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-sm">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center">
+                  <Mail size={15} className="text-indigo-600" />
+                </div>
+                <h3 className="font-semibold text-slate-900">Email Weekly Drills Report</h3>
+              </div>
+              <button
+                onClick={() => setShowEmailConfirm(false)}
+                className="text-slate-400 hover:text-slate-600 transition p-1"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="text-xs font-medium text-slate-500 block mb-1">Week</label>
+                <input
+                  type="date"
+                  value={emailWeekOf}
+                  onChange={(e) => setEmailWeekOf(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400"
+                />
+                <p className="text-xs text-slate-500 mt-1">
+                  Any date in the target week — defaults to the week you were viewing.
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-slate-500 block mb-1">Send this report to</label>
+                <input
+                  type="email"
+                  value={emailReportAddress}
+                  onChange={(e) => setEmailReportAddress(e.target.value)}
+                  placeholder="parent@example.com"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400"
+                />
+                {emailReportAddressChanged && (
+                  <p className="text-xs text-amber-600 mt-1.5">
+                    {playerEmail?.trim()
+                      ? "This is different from the email on file — sending will save it to the player's record."
+                      : "This player has no email on file — sending will save this one to their record."}
+                  </p>
+                )}
+              </div>
+
+              <p className="text-xs text-slate-500">
+                Includes transfer gaps, drills needing attention, change vs the previous
+                week, and every drill recorded that week. This cannot be recalled once sent.
+              </p>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  onClick={() => setShowEmailConfirm(false)}
+                  disabled={sendingEmailReport}
+                  className="flex-1 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 transition disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSendEmailReport}
+                  disabled={sendingEmailReport || !emailReportAddress.trim()}
+                  className="flex-1 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {sendingEmailReport ? (
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <Mail size={14} />
+                  )}
+                  {sendingEmailReport ? "Sending..." : "Send Report"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
