@@ -279,16 +279,18 @@ function PublicRegistrationPage() {
       <div className="max-w-md mx-auto space-y-5">
         <Branding />
 
-        {form.bannerHorizontalUrl && (
+        {/* Each breakpoint falls back to whichever banner was uploaded, so a form with
+            only one banner still shows it at every width instead of going blank. */}
+        {(form.bannerHorizontalUrl || form.bannerVerticalUrl) && (
           <img
-            src={form.bannerHorizontalUrl}
+            src={form.bannerHorizontalUrl ?? form.bannerVerticalUrl ?? undefined}
             alt=""
             className="hidden md:block w-full rounded-2xl shadow-lg object-cover"
           />
         )}
-        {form.bannerVerticalUrl && (
+        {(form.bannerVerticalUrl || form.bannerHorizontalUrl) && (
           <img
-            src={form.bannerVerticalUrl}
+            src={form.bannerVerticalUrl ?? form.bannerHorizontalUrl ?? undefined}
             alt=""
             className="md:hidden w-full rounded-2xl shadow-lg object-cover"
           />
