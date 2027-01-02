@@ -331,7 +331,7 @@ const FacilitiesManager = () => {
                   <button
                     onClick={() => handleEdit(facility)}
                     disabled={
-                      isAdding || (editingId && editingId !== facility.id)
+                      isAdding || (!!editingId && editingId !== facility.id)
                     }
                     className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg disabled:text-gray-300 disabled:hover:bg-transparent transition"
                   >

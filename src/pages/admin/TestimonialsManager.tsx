@@ -374,7 +374,7 @@ const TestimonialsManager = () => {
                     <button
                       onClick={() => handleEdit(testimonial)}
                       disabled={
-                        isAdding || (editingId && editingId !== testimonial.id)
+                        isAdding || (!!editingId && editingId !== testimonial.id)
                       }
                       className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg disabled:text-gray-300 disabled:hover:bg-transparent transition"
                     >

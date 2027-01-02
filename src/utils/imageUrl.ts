@@ -12,8 +12,8 @@
  */
 export const getImageUrl = (
   relativeUrl: string | undefined | null,
-): string | null => {
-  if (!relativeUrl) return null;
+): string | undefined => {
+  if (!relativeUrl) return undefined;
   if (relativeUrl.startsWith("http")) return relativeUrl;
   return relativeUrl; // Proxy handles routing
 };

@@ -400,7 +400,7 @@ const NewsManager = () => {
                     <button
                       onClick={() => handleEdit(item)}
                       disabled={
-                        isAdding || (editingId && editingId !== item.id)
+                        isAdding || (!!editingId && editingId !== item.id)
                       }
                       className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg disabled:text-gray-300 disabled:hover:bg-transparent transition"
                     >
