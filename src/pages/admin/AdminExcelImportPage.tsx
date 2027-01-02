@@ -50,26 +50,37 @@ type SheetKey =
   | "TENNIS_BALL"
   | "ASTRO";
 
-const SHEET_NAMES: Record<SheetKey, string> = {
+// SheetKey identifies which Excel tab a row came from; ResourceType is the backend
+// category it's imported as. Both 3500-plan sheets collapse to the single
+// BOWLING_MACHINE_MEMBERSHIP resource type (see parseSubscriptionSheet), so that's the
+// one value with no corresponding sheet of its own — keyed here alongside SheetKey so a
+// single badge component can render either a sheet (during preview) or a parsed row's
+// actual resourceType (after import), which is what ResourceBadge below does.
+// Previously keyed by SheetKey alone, BOWLING_MACHINE_MEMBERSHIP rows rendered with an
+// undefined label and class name — the membership badge was blank in production.
+const SHEET_NAMES: Record<SheetKey | ResourceType, string> = {
   BOWLING_MACHINE: "Bowling machine Payments",
   BOWLING_MACHINE_3500_OLD: "3500 Bowling Machine plan (old)",
   BOWLING_MACHINE_3500_MAY: "3500 Bowling machine (may)",
+  BOWLING_MACHINE_MEMBERSHIP: "3500 Bowling Machine plan",
   TENNIS_BALL: "Tennis Ball Payments",
   ASTRO: "Astro turf rent",
 };
 
-const SHEET_LABELS: Record<SheetKey, string> = {
+const SHEET_LABELS: Record<SheetKey | ResourceType, string> = {
   BOWLING_MACHINE: "Bowling Machine",
   BOWLING_MACHINE_3500_OLD: "Bowling Machine (3500 Old)",
   BOWLING_MACHINE_3500_MAY: "Bowling Machine (3500 May)",
+  BOWLING_MACHINE_MEMBERSHIP: "Bowling Machine Membership",
   TENNIS_BALL: "Tennis Ball",
   ASTRO: "Astro Turf",
 };
 
-const SHEET_COLORS: Record<SheetKey, string> = {
+const SHEET_COLORS: Record<SheetKey | ResourceType, string> = {
   BOWLING_MACHINE: "bg-orange-100 text-orange-700 border-orange-200",
   BOWLING_MACHINE_3500_OLD: "bg-amber-100 text-amber-700 border-amber-200",
   BOWLING_MACHINE_3500_MAY: "bg-yellow-100 text-yellow-700 border-yellow-200",
+  BOWLING_MACHINE_MEMBERSHIP: "bg-amber-100 text-amber-700 border-amber-200",
   TENNIS_BALL: "bg-green-100 text-green-700 border-green-200",
   ASTRO: "bg-blue-100 text-blue-700 border-blue-200",
 };
@@ -298,7 +309,7 @@ function StepDot({
   );
 }
 
-function ResourceBadge({ type }: { type: ResourceType }) {
+function ResourceBadge({ type }: { type: SheetKey | ResourceType }) {
   return (
     <span
       className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ${SHEET_COLORS[type]}`}
