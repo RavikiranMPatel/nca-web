@@ -366,183 +366,206 @@ function RegistrationFormsListPage() {
       )}
 
       {showEditor && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white rounded-lg shadow-lg w-full max-w-lg p-6 space-y-4 my-8">
-            <h2 className="text-xl font-bold">{editingId ? "Edit Form" : "New Form"}</h2>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Title</label>
-              <input
-                className="border p-2 w-full rounded-md"
-                value={input.title}
-                onChange={(e) => setInput({ ...input, title: e.target.value })}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Subject</label>
-              <input
-                className="border p-2 w-full rounded-md"
-                value={input.subject}
-                onChange={(e) => setInput({ ...input, subject: e.target.value })}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Body</label>
-              <textarea
-                className="border p-2 w-full rounded-md"
-                rows={4}
-                value={input.body}
-                onChange={(e) => setInput({ ...input, body: e.target.value })}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Audience</label>
-              <select
-                className="border p-2 w-full rounded-md"
-                value={input.audience}
-                onChange={(e) => {
-                  const audience = e.target.value as RegistrationFormInput["audience"];
-                  setInput({
-                    ...input,
-                    audience,
-                    feeAmountInternal: needsInternalFee(audience) ? input.feeAmountInternal : null,
-                    feeAmountExternal: needsExternalFee(audience) ? input.feeAmountExternal : null,
-                  });
-                }}
+        <div
+          // z-[60]: AppLayout's mobile bottom tab bar is a fixed z-50 sibling rendered
+          // after <main>, so at equal z-index it paints over this modal's sticky footer
+          // on phones — measured covering the Save/Cancel row entirely.
+          className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center z-[60] sm:p-4"
+          onClick={() => setShowEditor(false)}
+        >
+          <div
+            className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[90dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 sticky top-0 bg-white z-10">
+              <h2 className="text-lg font-bold">{editingId ? "Edit Form" : "New Form"}</h2>
+              <button
+                type="button"
+                onClick={() => setShowEditor(false)}
+                className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-500"
+                aria-label="Close"
               >
-                <option value="BOTH">Both — visitor picks existing or new</option>
-                <option value="EXISTING_ONLY">Existing students only</option>
-                <option value="NEW_ONLY">New students only</option>
-              </select>
+                <X size={18} />
+              </button>
             </div>
 
-            <div className={`grid gap-3 ${input.audience === "BOTH" ? "grid-cols-2" : "grid-cols-1"}`}>
-              {needsInternalFee(input.audience) && (
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Title</label>
+                <input
+                  className="border p-2 w-full rounded-md"
+                  value={input.title}
+                  onChange={(e) => setInput({ ...input, title: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Subject</label>
+                <input
+                  className="border p-2 w-full rounded-md"
+                  value={input.subject}
+                  onChange={(e) => setInput({ ...input, subject: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Body</label>
+                <textarea
+                  className="border p-2 w-full rounded-md"
+                  rows={4}
+                  value={input.body}
+                  onChange={(e) => setInput({ ...input, body: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Audience</label>
+                <select
+                  className="border p-2 w-full rounded-md"
+                  value={input.audience}
+                  onChange={(e) => {
+                    const audience = e.target.value as RegistrationFormInput["audience"];
+                    setInput({
+                      ...input,
+                      audience,
+                      feeAmountInternal: needsInternalFee(audience) ? input.feeAmountInternal : null,
+                      feeAmountExternal: needsExternalFee(audience) ? input.feeAmountExternal : null,
+                    });
+                  }}
+                >
+                  <option value="BOTH">Both — visitor picks existing or new</option>
+                  <option value="EXISTING_ONLY">Existing students only</option>
+                  <option value="NEW_ONLY">New students only</option>
+                </select>
+              </div>
+
+              <div className={`grid gap-3 ${input.audience === "BOTH" ? "grid-cols-2" : "grid-cols-1"}`}>
+                {needsInternalFee(input.audience) && (
+                  <div>
+                    <label className="block text-sm font-medium mb-1">
+                      Fee for existing students (blank = none)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      className="border p-2 w-full rounded-md"
+                      value={input.feeAmountInternal ?? ""}
+                      onChange={(e) =>
+                        setInput({
+                          ...input,
+                          feeAmountInternal: e.target.value ? Number(e.target.value) : null,
+                        })
+                      }
+                    />
+                  </div>
+                )}
+                {needsExternalFee(input.audience) && (
+                  <div>
+                    <label className="block text-sm font-medium mb-1">
+                      Fee for new students (blank = none)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      className="border p-2 w-full rounded-md"
+                      value={input.feeAmountExternal ?? ""}
+                      onChange={(e) =>
+                        setInput({
+                          ...input,
+                          feeAmountExternal: e.target.value ? Number(e.target.value) : null,
+                        })
+                      }
+                    />
+                  </div>
+                )}
+              </div>
+              {(input.feeAmountInternal || input.feeAmountExternal) && (
+                <p className="text-xs text-gray-500 -mt-2">
+                  Payment uses the UPI QR and WhatsApp number from Academy Settings → General /
+                  Contact Info. Saving will fail if either isn't set there.
+                </p>
+              )}
+              {!(
+                (needsInternalFee(input.audience) && input.feeAmountInternal) ||
+                (needsExternalFee(input.audience) && input.feeAmountExternal)
+              ) && (
+                <label className="flex items-center gap-2 text-sm -mt-2">
+                  <input
+                    type="checkbox"
+                    checked={input.intentionallyFree}
+                    onChange={(e) => setInput({ ...input, intentionallyFree: e.target.checked })}
+                  />
+                  This form is free — no fee for {input.audience === "BOTH" ? "either audience" : "this audience"}
+                </label>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium mb-1">
-                    Fee for existing students (blank = none)
+                    Banner — wide screens (optional)
                   </label>
                   <input
-                    type="number"
-                    min={0}
-                    className="border p-2 w-full rounded-md"
-                    value={input.feeAmountInternal ?? ""}
-                    onChange={(e) =>
-                      setInput({
-                        ...input,
-                        feeAmountInternal: e.target.value ? Number(e.target.value) : null,
-                      })
-                    }
+                    type="file"
+                    accept="image/*"
+                    className="w-full max-w-full text-sm"
+                    onChange={(e) => setBannerHorizontal(e.target.files?.[0] ?? null)}
                   />
                 </div>
-              )}
-              {needsExternalFee(input.audience) && (
                 <div>
                   <label className="block text-sm font-medium mb-1">
-                    Fee for new students (blank = none)
+                    Banner — phones (optional)
                   </label>
                   <input
-                    type="number"
-                    min={0}
-                    className="border p-2 w-full rounded-md"
-                    value={input.feeAmountExternal ?? ""}
-                    onChange={(e) =>
-                      setInput({
-                        ...input,
-                        feeAmountExternal: e.target.value ? Number(e.target.value) : null,
-                      })
-                    }
+                    type="file"
+                    accept="image/*"
+                    className="w-full max-w-full text-sm"
+                    onChange={(e) => setBannerVertical(e.target.files?.[0] ?? null)}
                   />
                 </div>
-              )}
-            </div>
-            {(input.feeAmountInternal || input.feeAmountExternal) && (
-              <p className="text-xs text-gray-500 -mt-2">
-                Payment uses the UPI QR and WhatsApp number from Academy Settings → General /
-                Contact Info. Saving will fail if either isn't set there.
-              </p>
-            )}
-            {!(
-              (needsInternalFee(input.audience) && input.feeAmountInternal) ||
-              (needsExternalFee(input.audience) && input.feeAmountExternal)
-            ) && (
-              <label className="flex items-center gap-2 text-sm -mt-2">
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Opens on</label>
+                  <input
+                    type="date"
+                    className="border p-2 w-full rounded-md"
+                    value={input.openDate ?? ""}
+                    onChange={(e) => setInput({ ...input, openDate: e.target.value || null })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Closes on</label>
+                  <input
+                    type="date"
+                    className="border p-2 w-full rounded-md"
+                    value={input.closeDate ?? ""}
+                    onChange={(e) => setInput({ ...input, closeDate: e.target.value || null })}
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
-                  checked={input.intentionallyFree}
-                  onChange={(e) => setInput({ ...input, intentionallyFree: e.target.checked })}
+                  checked={input.active}
+                  onChange={(e) => setInput({ ...input, active: e.target.checked })}
                 />
-                This form is free — no fee for {input.audience === "BOTH" ? "either audience" : "this audience"}
+                Active
               </label>
-            )}
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Banner — wide screens (optional)
-                </label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setBannerHorizontal(e.target.files?.[0] ?? null)}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Banner — phones (optional)
-                </label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setBannerVertical(e.target.files?.[0] ?? null)}
-                />
-              </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-sm font-medium mb-1">Opens on</label>
-                <input
-                  type="date"
-                  className="border p-2 w-full rounded-md"
-                  value={input.openDate ?? ""}
-                  onChange={(e) => setInput({ ...input, openDate: e.target.value || null })}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Closes on</label>
-                <input
-                  type="date"
-                  className="border p-2 w-full rounded-md"
-                  value={input.closeDate ?? ""}
-                  onChange={(e) => setInput({ ...input, closeDate: e.target.value || null })}
-                />
-              </div>
-            </div>
-
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={input.active}
-                onChange={(e) => setInput({ ...input, active: e.target.checked })}
-              />
-              Active
-            </label>
-
-            <div className="flex gap-3 pt-2">
+            <div className="flex gap-3 px-5 py-4 border-t border-slate-100 sticky bottom-0 bg-white">
               <button
                 onClick={() => setShowEditor(false)}
-                className="flex-1 py-2 border rounded-md"
+                className="flex-1 min-h-11 border rounded-md"
               >
                 Cancel
               </button>
               <button
                 onClick={save}
                 disabled={saving}
-                className="flex-1 py-2 bg-blue-600 text-white rounded-md disabled:opacity-50"
+                className="flex-1 min-h-11 bg-blue-600 text-white rounded-md disabled:opacity-50"
               >
                 {saving ? "Saving..." : "Save"}
               </button>
