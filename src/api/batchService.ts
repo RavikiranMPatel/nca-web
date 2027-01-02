@@ -110,9 +110,11 @@ export function formatBatchTime(time: string): string {
 }
 
 /**
- * Format batch time range for display
+ * Format batch time range for display. Takes just the two fields it needs, not the full
+ * Batch entity — callers include enquiryService's own lighter Batch DTO, which only ever
+ * carries startTime/endTime, not the full admin entity shape.
  */
-export function formatBatchTimeRange(batch: Batch): string {
+export function formatBatchTimeRange(batch: { startTime: string; endTime: string }): string {
   return `${formatBatchTime(batch.startTime)} - ${formatBatchTime(batch.endTime)}`;
 }
 
