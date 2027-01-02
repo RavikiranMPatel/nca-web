@@ -143,7 +143,6 @@ function DrillRecordingPage() {
     }
   };
 
-  const selectedBatch = batches.find((b) => b.id === selectedBatchId);
   const selectedDrill = library.find((d) => d.publicId === selectedDrillId);
 
   return (

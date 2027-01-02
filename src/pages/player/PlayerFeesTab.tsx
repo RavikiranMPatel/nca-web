@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import api from "../../api/axios";
 import { toast } from "react-hot-toast";
-import { BottomSheet } from "../../components/BottomSheet";
 import { formatDateOrDash as formatDate } from "../../utils/date";
 
 type FeePlan = {
@@ -612,34 +611,6 @@ function PlayerFeesTab() {
       window.URL.revokeObjectURL(url);
     } catch (e: any) {
       toast.error(e?.response?.data?.message || "Failed to download receipt");
-    }
-  };
-
-  const handleDownloadInstallmentPlan = async (
-    planPublicId: string,
-    slug: string,
-    status: string,
-  ) => {
-    try {
-      const response = await api.get(
-        `/admin/fee-installments/plans/${planPublicId}/receipt-pdf`,
-        { responseType: "blob" },
-      );
-      const url = window.URL.createObjectURL(
-        new Blob([response.data], { type: "application/pdf" }),
-      );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download =
-        status === "COMPLETED"
-          ? `${slug}_plan_receipt.pdf`
-          : `${slug}_plan_statement.pdf`;
-      a.click();
-      window.URL.revokeObjectURL(url);
-    } catch (e: any) {
-      toast.error(
-        e?.response?.data?.message || "Failed to download plan document",
-      );
     }
   };
 
@@ -2379,7 +2350,6 @@ function InstallmentSection({ playerPublicId, playerSlug }: { playerPublicId: st
   const [editInstForm, setEditInstForm] = useState({ dueDate: "", dueAmount: "", notes: "" });
   const [savingEditInst, setSavingEditInst] = useState(false);
   const [deletingInstId, setDeletingInstId] = useState<string | null>(null);
-  const [reversingPaymentId, setReversingPaymentId] = useState<string | null>(null);
 
   useEffect(() => {
     loadPlans();
@@ -2494,20 +2464,6 @@ function InstallmentSection({ playerPublicId, playerSlug }: { playerPublicId: st
       toast.error(err.response?.data?.message || "Failed to delete installment");
     } finally {
       setDeletingInstId(null);
-    }
-  };
-
-  const handleReversePayment = async (paymentPublicId: string) => {
-    if (!confirm("Reverse this payment? The installment balance will be restored.")) return;
-    setReversingPaymentId(paymentPublicId);
-    try {
-      await api.delete(`/admin/fee-installments/payments/${paymentPublicId}`);
-      toast.success("Payment reversed");
-      loadPlans();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || "Failed to reverse payment");
-    } finally {
-      setReversingPaymentId(null);
     }
   };
 

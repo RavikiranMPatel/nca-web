@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Check, X, Save } from "lucide-react";
+import { Check, Save } from "lucide-react";
 import { toast } from "react-hot-toast";
 import {
   fetchActiveBatches,

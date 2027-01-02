@@ -61,21 +61,6 @@ interface PlayerProfile {
 }
 
 // ── Stat card ─────────────────────────────────────────────────────────────────
-const StatRow = ({
-  label,
-  value,
-}: {
-  label: string;
-  value: string | number;
-}) => (
-  <div className="flex justify-between items-center py-2.5 border-b border-gray-100 dark:border-gray-800 last:border-0">
-    <span className="text-sm text-gray-500 dark:text-gray-400">{label}</span>
-    <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-      {value}
-    </span>
-  </div>
-);
-
 const StatGrid = ({
   stats,
 }: {

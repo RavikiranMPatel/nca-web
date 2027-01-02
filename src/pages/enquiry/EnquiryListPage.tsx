@@ -18,9 +18,6 @@ function EnquiryListPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
-  const role = localStorage.getItem("userRole");
-  const isSuperAdmin = role === "ROLE_SUPER_ADMIN";
-
   useEffect(() => {
     loadEnquiries();
   }, []);

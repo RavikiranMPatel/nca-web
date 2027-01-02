@@ -58,8 +58,6 @@ const ROLES: { value: PlayerRole; label: string }[] = [
   { value: "WICKET_KEEPER", label: "Wicket Keeper" },
 ];
 
-const AGE_GROUPS = ["U-10", "U-12", "U-14", "U-16", "U-19", "SENIOR"];
-
 const TABS = [
   { key: "cricket", label: "Cricket Skills", icon: "🏏" },
   { key: "fielding", label: "Fielding", icon: "🥊" },

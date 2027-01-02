@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Send, CheckCircle, XCircle, UserPlus } from "lucide-react";
+import { ArrowLeft, Send, UserPlus } from "lucide-react";
 import { toast } from "react-hot-toast";
 import Button from "../../components/Button";
 import { enquiryService } from "../../api/enquiryService";

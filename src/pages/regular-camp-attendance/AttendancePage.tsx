@@ -9,8 +9,6 @@ import {
   TrendingUp,
   Settings,
   ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
   Calendar,
   CalendarOff,
 } from "lucide-react";

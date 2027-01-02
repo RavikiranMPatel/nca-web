@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { X, Save, DollarSign, CreditCard } from "lucide-react";
+import { X, DollarSign, CreditCard } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { summerCampService } from "../../api/summerCampService";
 import type {
