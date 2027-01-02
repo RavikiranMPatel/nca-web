@@ -609,9 +609,9 @@ export default function PlayerAssessmentComparison({
               {improved.length > 0 && (
                 <>
                   <SectionHeader type="improved" count={improved.length} />
-                  {improved.map((row, i) => (
+                  {improved.map(({ key, ...row }, i) => (
                     <SkillRow
-                      key={row.key}
+                      key={key}
                       {...row}
                       isLast={i === improved.length - 1}
                     />
@@ -621,9 +621,9 @@ export default function PlayerAssessmentComparison({
               {declined.length > 0 && (
                 <>
                   <SectionHeader type="declined" count={declined.length} />
-                  {declined.map((row, i) => (
+                  {declined.map(({ key, ...row }, i) => (
                     <SkillRow
-                      key={row.key}
+                      key={key}
                       {...row}
                       isLast={i === declined.length - 1}
                     />
@@ -633,9 +633,9 @@ export default function PlayerAssessmentComparison({
               {noChange.length > 0 && (
                 <>
                   <SectionHeader type="nochange" count={noChange.length} />
-                  {noChange.map((row, i) => (
+                  {noChange.map(({ key, ...row }, i) => (
                     <SkillRow
-                      key={row.key}
+                      key={key}
                       {...row}
                       isLast={i === noChange.length - 1}
                     />
