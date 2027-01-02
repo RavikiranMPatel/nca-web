@@ -136,6 +136,8 @@ export interface PlayerSelection {
   isCaptain: boolean;
   isWicketkeeper: boolean;
   isImpactPlayer: boolean;
+  /** Overseas/foreign player flag, per tournament squad rules — read by the backend's SetTeamsRequest.PlayerSelection. */
+  isForeign: boolean;
 }
 
 export interface TossRequest {

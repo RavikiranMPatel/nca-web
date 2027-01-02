@@ -66,6 +66,7 @@ export const recordResult = (
     resultMargin?: number;
     resultDescription?: string;
     playerOfMatchPublicId?: string;
+    playerOfMatchNote?: string;
   },
 ) =>
   api.post(`/admin/cricket/matches/${matchId}/result`, req).then((r) => r.data);
