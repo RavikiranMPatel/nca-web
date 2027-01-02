@@ -2300,6 +2300,13 @@ type InstallmentPlan = {
   createdAt: string;
   installments: Installment[];
 };
+type InstallmentPayment = {
+  publicId: string;
+  amount: number;
+  paidOn: string;
+  paymentMode: string;
+};
+
 type Installment = {
   publicId: string;
   installmentNumber: number;
@@ -2309,6 +2316,8 @@ type Installment = {
   balanceAmount: number;
   status: string;
   notes: string | null;
+  /** The backend already returns these nested under each installment — see FeeInstallment.payments. */
+  payments: InstallmentPayment[];
 };
 
 function InstallmentSection({ playerPublicId, playerSlug }: { playerPublicId: string; playerSlug: string }) {
@@ -2350,6 +2359,11 @@ function InstallmentSection({ playerPublicId, playerSlug }: { playerPublicId: st
   const [editInstForm, setEditInstForm] = useState({ dueDate: "", dueAmount: "", notes: "" });
   const [savingEditInst, setSavingEditInst] = useState(false);
   const [deletingInstId, setDeletingInstId] = useState<string | null>(null);
+  // Set when a PAID installment has more than one payment — picker modal asks which one
+  // to reverse rather than guessing. A single-payment installment skips straight to the
+  // confirm() dialog instead.
+  const [pickReverseInst, setPickReverseInst] = useState<Installment | null>(null);
+  const [reversingPaymentId, setReversingPaymentId] = useState<string | null>(null);
 
   useEffect(() => {
     loadPlans();
@@ -2464,6 +2478,38 @@ function InstallmentSection({ playerPublicId, playerSlug }: { playerPublicId: st
       toast.error(err.response?.data?.message || "Failed to delete installment");
     } finally {
       setDeletingInstId(null);
+    }
+  };
+
+  // Reverse one specific payment — inst is only needed to know whether a single-payment
+  // shortcut applies; the picker modal (for 2+ payments) calls this directly per row.
+  const reversePayment = async (payment: InstallmentPayment) => {
+    if (
+      !confirm(
+        `Reverse the ₹${payment.amount.toLocaleString("en-IN")} payment from ${formatDate(payment.paidOn)}? The installment balance will be restored.`,
+      )
+    )
+      return;
+    setReversingPaymentId(payment.publicId);
+    try {
+      await api.delete(`/admin/fee-installments/payments/${payment.publicId}`);
+      toast.success("Payment reversed");
+      setPickReverseInst(null);
+      loadPlans();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to reverse payment");
+    } finally {
+      setReversingPaymentId(null);
+    }
+  };
+
+  // Entry point from the Reverse button: skip straight to the confirm() dialog when
+  // there's only one payment to reverse; otherwise open the picker.
+  const startReverse = (inst: Installment) => {
+    if (inst.payments.length === 1) {
+      reversePayment(inst.payments[0]);
+    } else {
+      setPickReverseInst(inst);
     }
   };
 
@@ -2767,6 +2813,23 @@ function InstallmentSection({ playerPublicId, playerSlug }: { playerPublicId: st
                                     Pay
                                   </button>
                                 </>
+                              )}
+                              {inst.status === "PAID" && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    startReverse(inst);
+                                  }}
+                                  disabled={inst.payments.some(
+                                    (p) => p.publicId === reversingPaymentId,
+                                  )}
+                                  className="px-2 py-1 bg-amber-50 text-amber-700 text-[10px] font-bold rounded-lg hover:bg-amber-100 transition disabled:opacity-50"
+                                  title="Reverse payment"
+                                >
+                                  {inst.payments.some((p) => p.publicId === reversingPaymentId)
+                                    ? "…"
+                                    : "Reverse"}
+                                </button>
                               )}
                             </div>
                           </div>
@@ -3176,6 +3239,48 @@ function InstallmentSection({ playerPublicId, playerSlug }: { playerPublicId: st
                 {savingEditInst ? "Saving…" : "Save"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {pickReverseInst && (
+        <div className="fixed inset-0 bg-black/50 z-[60] flex items-end sm:items-center justify-center">
+          <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl w-full sm:max-w-sm max-h-[85dvh] overflow-y-auto p-5">
+            <h3 className="font-bold text-slate-800 mb-1 text-sm">
+              Reverse which payment?
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Installment #{pickReverseInst.installmentNumber} has{" "}
+              {pickReverseInst.payments.length} payments on it.
+            </p>
+            <div className="space-y-2">
+              {pickReverseInst.payments.map((p) => (
+                <button
+                  key={p.publicId}
+                  onClick={() => reversePayment(p)}
+                  disabled={reversingPaymentId === p.publicId}
+                  className="w-full flex items-center justify-between px-3 py-2.5 border border-slate-200 rounded-lg text-left hover:border-amber-300 hover:bg-amber-50 transition disabled:opacity-50"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800">
+                      ₹{p.amount.toLocaleString("en-IN")}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {formatDate(p.paidOn)} · {p.paymentMode}
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold text-amber-700">
+                    {reversingPaymentId === p.publicId ? "…" : "Reverse"}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => setPickReverseInst(null)}
+              className="w-full mt-4 py-2 border border-slate-200 rounded-lg text-sm text-slate-600"
+            >
+              Cancel
+            </button>
           </div>
         </div>
       )}
