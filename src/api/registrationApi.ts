@@ -21,6 +21,9 @@ export interface RegistrationForm {
   createdAt: string;
   shareLink: string;
   entryCount: number;
+  /** Only set on the response to a create/update that just uploaded a too-small banner — never on a plain GET. */
+  bannerHorizontalWarning?: string | null;
+  bannerVerticalWarning?: string | null;
 }
 
 export interface RegistrationFormInput {

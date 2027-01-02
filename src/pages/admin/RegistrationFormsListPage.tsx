@@ -115,13 +115,18 @@ function RegistrationFormsListPage() {
     }
     setSaving(true);
     try {
+      let saved: RegistrationForm;
       if (editingId) {
-        await registrationFormsAdminApi.update(editingId, input, bannerHorizontal, bannerVertical);
+        saved = await registrationFormsAdminApi.update(editingId, input, bannerHorizontal, bannerVertical);
         toast.success("Form updated");
       } else {
-        await registrationFormsAdminApi.create(input, bannerHorizontal, bannerVertical);
+        saved = await registrationFormsAdminApi.create(input, bannerHorizontal, bannerVertical);
         toast.success("Form created");
       }
+      // Non-blocking — the banner is already saved and in use; this just flags that it
+      // won't render sharp at every size, so the admin can swap it for a bigger one later.
+      if (saved.bannerHorizontalWarning) toast(saved.bannerHorizontalWarning, { icon: "⚠️", duration: 8000 });
+      if (saved.bannerVerticalWarning) toast(saved.bannerVerticalWarning, { icon: "⚠️", duration: 8000 });
       setShowEditor(false);
       load();
     } catch (err: any) {
