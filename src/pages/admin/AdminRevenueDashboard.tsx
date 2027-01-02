@@ -1606,6 +1606,124 @@ export default function AdminRevenueDashboard() {
     a.click();
   };
 
+  type TxRow = {
+    key: string;
+    date: string;
+    type: "fee" | "booking" | "expense" | "income" | "regfee";
+    name: string;
+    description: string;
+    amount: number;
+    mode: string;
+  };
+
+  const recentTx = useMemo<TxRow[]>(() => {
+    const fees: TxRow[] = filteredFees.map((p) => ({
+      key: "f-" + p.publicId,
+      date: p.paidOn,
+      type: "fee",
+      name: p.player?.displayName || "Unknown",
+      description: p.feePlan?.name || "Fee",
+      amount: p.amount,
+      mode: fmtMode(p.paymentMode),
+    }));
+    const instTx: TxRow[] = filteredInstallmentPayments.map((p) => ({
+      key: "inst-" + p.publicId,
+      date: p.paidOn,
+      type: "fee" as const,
+      name: p.playerName,
+      description: `Installment #${p.installmentNumber}${p.planDescription ? " · " + p.planDescription : ""}`,
+      amount: Number(p.amount),
+      mode: fmtMode(p.paymentMode),
+    }));
+    const camps: TxRow[] = filteredCampFees.map((p) => ({
+      key: "c-" + p.publicId,
+      date: p.paidAt || "",
+      type: "fee" as const,
+      name: p.playerName,
+      description: `${p.campName} · ${p.enrolledBatchCount} session${p.enrolledBatchCount !== 1 ? "s" : ""}`,
+      amount: p.amount,
+      mode: fmtMode(p.paymentMode),
+    }));
+    const bks: TxRow[] = filteredBookings.map((b) => ({
+      key: "b-" + b.bookingPublicId,
+      date: b.slotDate,
+      type: "booking",
+      name: b.playerName || b.bookedByEmail || "User",
+      description: `${b.resourceType}${b.startTime && b.endTime ? ` · ${b.startTime}–${b.endTime}` : ""}`,
+      amount: b.amount,
+      mode: fmtMode(b.paymentMode),
+    }));
+    // ── NEW: reg fees in overview ──
+    const regs: TxRow[] = regFees
+      .filter((r) => r.regFeePaid && inRange(r.regFeePaidOn || ""))
+      .map((r) => ({
+        key: "reg-" + r.playerPublicId,
+        date: r.regFeePaidOn || "",
+        type: "regfee" as const,
+        name: r.playerName,
+        description: "Registration Fee",
+        amount: r.regFeeAmount,
+        mode: fmtMode(r.regFeePaymentMode),
+      }));
+    const subs: TxRow[] = subRevenue
+      .filter((r) => r.activatedAt && inRange(r.activatedAt))
+      .map((r) => ({
+        key: "sub-" + r.publicId,
+        date: r.activatedAt || "",
+        type: "fee" as const,
+        name: r.userName,
+        description: `Membership · ${r.sessionsPerMonth} sessions × ${r.planMonths}mo`,
+        amount: r.pricePaid,
+        mode: fmtMode(r.paymentMode),
+      }));
+    const exps: TxRow[] = isSuperAdmin
+      ? filteredExpenses.map((e) => ({
+          key: "e-" + e.publicId,
+          date: e.expenseDate,
+          type: "expense" as const,
+          name: e.paidBy || "Unknown source",
+          description: e.description,
+          amount: e.amount,
+          mode: "—",
+        }))
+      : [];
+    const incs: TxRow[] = isSuperAdmin
+      ? filteredIncomes.map((e) => ({
+          key: "i-" + e.publicId,
+          date: e.expenseDate,
+          type: "income" as const,
+          name: e.paidBy || "Unknown source",
+          description: e.description,
+          amount: e.amount,
+          mode: "—",
+        }))
+      : [];
+    return [
+      ...fees,
+      ...instTx,
+      ...camps,
+      ...bks,
+      ...regs,
+      ...subs,
+      ...exps,
+      ...incs,
+    ]
+      .sort((a, b) => (b.date > a.date ? 1 : -1))
+      .slice(0, 20);
+  }, [
+    filteredFees,
+    filteredInstallmentPayments,
+    filteredCampFees,
+    filteredBookings,
+    regFees,
+    filteredExpenses,
+    filteredIncomes,
+    isSuperAdmin,
+    from,
+    subRevenue,
+    to,
+  ]);
+
   if (loading)
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
@@ -2818,7 +2936,87 @@ export default function AdminRevenueDashboard() {
 
       {/* ── FEES ── */}
       {activeTab === "fees" && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="space-y-4">
+          {/* Recent Transactions — moved here from the removed Overview tab (see git
+              history, commit 51abd35); Fees is the default tab now and this feed is
+              mostly fee-shaped, so it leads here instead of needing its own tab. */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="px-4 py-3 sm:px-5 sm:py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+              <h2 className="font-bold text-slate-800 text-sm sm:text-base">
+                Recent Transactions
+              </h2>
+              <span className="text-xs text-slate-400">
+                Latest 20 · {rangeLabels[dateRange]}
+              </span>
+            </div>
+
+            {recentTx.length === 0 ? (
+              <EmptyState message="No transactions in this period" />
+            ) : (
+              <>
+                {/* Mobile: cards — a row with an amount on the right squeezes at 376px
+                    once the name/description get any length; stacked instead. */}
+                <div className="sm:hidden divide-y divide-slate-100">
+                  {recentTx.map((tx) => (
+                    <div key={tx.key} className="px-4 py-3">
+                      <div className="flex items-start gap-2.5">
+                        <TxIcon type={tx.type} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-sm font-medium text-slate-800 truncate">
+                              {tx.name}
+                            </p>
+                            <p className="text-sm font-bold text-slate-900 flex-shrink-0">
+                              {fmt(tx.amount)}
+                            </p>
+                          </div>
+                          <p className="text-xs text-slate-500 break-words">
+                            {tx.description} · {tx.mode}
+                          </p>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            {fmtDate(tx.date)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop: single-line rows — plenty of width for name, description
+                    and amount side by side. */}
+                <div className="hidden sm:block divide-y divide-slate-100">
+                  {recentTx.map((tx) => (
+                    <div
+                      key={tx.key}
+                      className="flex items-center justify-between px-5 py-3 hover:bg-slate-50 transition"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <TxIcon type={tx.type} />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-800 truncate">
+                            {tx.name}
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {tx.description} · {tx.mode}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right flex-shrink-0 pl-3">
+                        <p className="text-sm font-bold text-slate-900">
+                          {fmt(tx.amount)}
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          {fmtDate(tx.date)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
             <h2 className="font-bold text-slate-800 text-sm sm:text-base">
               Fee Payments
@@ -2997,6 +3195,7 @@ export default function AdminRevenueDashboard() {
               </div>
             </>
           )}
+        </div>
         </div>
       )}
 
@@ -5492,6 +5691,30 @@ function EmptyState({ message }: { message: string }) {
     <div className="text-center py-12">
       <IndianRupee className="mx-auto text-slate-200 mb-3" size={36} />
       <p className="text-slate-500 text-sm">{message}</p>
+    </div>
+  );
+}
+
+/**
+ * Recent Transactions row icon. Previously fee and booking were the only two types this
+ * ever saw (regfee/expense/income share a fee icon by accident) — colors match each
+ * type's own SummaryCard elsewhere on this page (Reg Fees: purple CreditCard, Expenses:
+ * red TrendingDown, Other Income: violet TrendingUp) so the feed reads consistently with
+ * the cards above it.
+ */
+function TxIcon({ type }: { type: "fee" | "booking" | "expense" | "income" | "regfee" }) {
+  const config = {
+    fee: { Icon: CreditCard, bg: "bg-blue-100", fg: "text-blue-600" },
+    booking: { Icon: BookOpen, bg: "bg-orange-100", fg: "text-orange-500" },
+    regfee: { Icon: CreditCard, bg: "bg-purple-100", fg: "text-purple-600" },
+    expense: { Icon: TrendingDown, bg: "bg-red-100", fg: "text-red-500" },
+    income: { Icon: TrendingUp, bg: "bg-violet-100", fg: "text-violet-600" },
+  }[type];
+  return (
+    <div
+      className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${config.bg}`}
+    >
+      <config.Icon size={14} className={config.fg} />
     </div>
   );
 }
