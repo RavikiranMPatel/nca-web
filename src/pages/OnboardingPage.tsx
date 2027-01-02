@@ -185,7 +185,7 @@ export default function OnboardingPage() {
       });
 
       login({
-        token: res.token,
+        token: res.accessToken,
         role: res.role,
         userName: res.userName,
         userEmail: res.userEmail,

@@ -251,6 +251,7 @@ function BatchManagementPage() {
       endTime: "",
       description: "",
       color: getDefaultBatchColor(batches.length),
+      daysOfWeek: ["MON", "TUE", "WED", "THU", "FRI", "SAT"],
     });
     setEditingId(null);
     setShowCreateForm(true);

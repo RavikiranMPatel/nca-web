@@ -560,7 +560,7 @@ function ViewAllBookings() {
             <Calendar className="mx-auto text-gray-300 mb-3" size={40} />
             <p className="text-gray-500 mb-1 text-sm">No bookings found</p>
             <p className="text-xs text-gray-400">
-              {searchTerm || statusFilter !== "ALL" || dateFilter
+              {searchTerm || statusFilter !== "ALL" || monthFilter
                 ? "Try adjusting your filters"
                 : "Bookings will appear here when users make reservations"}
             </p>

@@ -362,7 +362,6 @@ function AddEnquiryPage() {
                       onClick={() => {
                         setSelectedBranchId(branch.id);
                         setPreferredBatchIds([]); // Reset batch selection
-                        setSelectedGroupType(""); // Reset group selection
                       }}
                       className={`p-3 rounded-lg border-2 transition-all text-left ${
                         selectedBranchId === branch.id
