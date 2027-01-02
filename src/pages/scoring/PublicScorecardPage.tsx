@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { getPublicScorecard } from "../../api/scoring/publicApi";
 import publicApi from "../../api/publicApi";
-import { FieldSVG, ZONES } from "./WagonWheelModal";
+import { FieldSVG } from "./WagonWheelModal";
 import { useParams, useNavigate } from "react-router-dom";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -416,7 +416,7 @@ const WagonWheelModal = ({
             </div>
           ) : (
             <>
-              <FieldSVG isLHB={isLHBView} interactive={false} shots={shots} />
+              <FieldSVG isRHB={!isLHBView} shots={shots} />
               <div className="flex gap-3 mt-2 justify-center flex-wrap">
                 {[
                   { color: "bg-white", label: `1s/3s (${singles})` },
@@ -454,7 +454,7 @@ const WagonWheelModal = ({
                           className="flex justify-between items-center px-3 py-1.5"
                         >
                           <span className="text-xs text-gray-300">
-                            {ZONES.find((z) => z.id === zone)?.label ?? zone}
+                            {zone}
                           </span>
                           <span className="text-xs font-bold text-white">
                             {runs} runs
@@ -634,12 +634,10 @@ const OverBreakdown = ({ overs }: { overs: OverSummary[] }) => (
 const InningsCard = ({
   inn,
   totalOvers,
-  matchId,
   onBatterClick,
 }: {
   inn: InningsScorecard;
   totalOvers: number;
-  matchId: string;
   onBatterClick: (batter: BattingLine) => void;
 }) => (
   <div className="space-y-0">
@@ -1132,7 +1130,6 @@ export default function PublicScorecardPage() {
             <InningsCard
               inn={scorecard.innings[activeTab]}
               totalOvers={scorecard.totalOvers}
-              matchId={matchId!}
               onBatterClick={(b) =>
                 handleBatterClick(b, scorecard.innings[activeTab].inningsNumber)
               }

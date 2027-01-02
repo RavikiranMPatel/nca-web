@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FieldSVG, ZONES } from "./WagonWheelModal";
+import { FieldSVG } from "./WagonWheelModal";
 
 interface Shot {
   zone: string;
@@ -68,8 +68,7 @@ export default function WagonWheelDisplay({ shots, batters }: WagonWheelDisplayP
       {/* Field */}
       <div className="bg-gray-900 dark:bg-gray-900 rounded-2xl p-4 flex flex-col items-center">
         <FieldSVG
-          isLHB={isLHB}
-          interactive={false}
+          isRHB={!isLHB}
           shots={filteredShots}
         />
 
@@ -109,7 +108,7 @@ export default function WagonWheelDisplay({ shots, batters }: WagonWheelDisplayP
               .map(([zone, runs]) => (
                 <div key={zone} className="flex justify-between items-center px-3 py-2">
                   <span className="text-xs text-gray-600 dark:text-gray-300">
-                    {ZONES.find(z => z.id === zone)?.label ?? zone}
+                    {zone}
                   </span>
                   <span className="text-xs font-bold text-gray-900 dark:text-white">
                     {runs} runs
