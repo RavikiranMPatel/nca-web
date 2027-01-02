@@ -21,10 +21,6 @@ interface Message {
   mode?: string;
 }
 
-interface CalcResult {
-  [key: string]: string | number | boolean;
-}
-
 interface Source {
   source: string;
   format: string | null;
@@ -475,6 +471,15 @@ declare global {
     onend: (() => void) | null;
     start(): void;
     stop(): void;
+  }
+  // Not in lib.dom.d.ts — the Web Speech API remains non-standard. Shaped to exactly
+  // what's read below: event.results, iterated via Array.from, each yielding the
+  // top transcript at index 0.
+  interface SpeechRecognitionResult {
+    [index: number]: { transcript: string };
+  }
+  interface SpeechRecognitionEvent {
+    results: ArrayLike<SpeechRecognitionResult>;
   }
 }
 
@@ -1164,16 +1169,6 @@ function toTime(m: number): string {
   const h = Math.floor(m / 60);
   const mins = Math.round(m % 60);
   return `${String(h).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
-}
-
-function toTime12(m: number): string {
-  const totalMins = ((m % 1440) + 1440) % 1440;
-  let h = Math.floor(totalMins / 60);
-  const mins = Math.round(totalMins % 60);
-  const period = h >= 12 ? "PM" : "AM";
-  h = h % 12;
-  if (h === 0) h = 12;
-  return `${h}:${String(mins).padStart(2, "0")} ${period}`;
 }
 
 function to12Hour(time24: string): string {
