@@ -4199,7 +4199,10 @@ export default function TournamentDetailPage() {
       )}
 
       {showEditFixture && editingFixture && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-end">
+        // z-[60]: AppLayout's mobile bottom tab bar is a fixed z-50 sibling rendered
+        // after <main>, so at equal z-index it paints over the sticky Save/Cancel row
+        // below on phones — visible does not mean tappable.
+        <div className="fixed inset-0 z-[60] bg-black/70 flex items-end">
           <div className="w-full bg-white dark:bg-gray-900 rounded-t-2xl p-5 max-h-[85dvh] overflow-y-auto">
             <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4" />
             <div className="flex items-center justify-between mb-4">
@@ -4411,11 +4414,11 @@ export default function TournamentDetailPage() {
               {/* Between the inputs and the buttons, never on them. */}
               <ConflictNote />
 
-              {/* Sticky, so Save is reachable whatever the sheet grows to.
-                  Collapsing officials to one row took 150px off, but this sheet carries
-                  eleven controls and Save still sat 246px below the fold. Shaving fields
-                  fights the content; pinning the action does not. -mx-4 px-4 cancels the
-                  parent's padding so the bar spans the full sheet width. */}
+              {/* Sticky, so Save stays pinned whatever the sheet grows to hold — pinning
+                  the action beats shaving fields to fit. -mx-4 px-4 cancels the parent's
+                  padding so the bar spans the full sheet width. Being on screen wasn't
+                  the whole fix, though: at the backdrop's old z-50 the bottom tab bar
+                  painted over this row on phones — see the z-[60] above. */}
               <div className="sticky bottom-0 -mx-4 px-4 pt-2 pb-3 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex gap-3">
                 <button
                   onClick={() => {

@@ -1830,7 +1830,10 @@ export default function AdminRevenueDashboard() {
 
       {/* ── Add/Edit Expense Modal ── */}
       {showExpenseModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40">
+        // z-[60]: AppLayout's mobile bottom tab bar is a fixed z-50 sibling rendered
+        // after <main>, so at equal z-index it paints over this modal's sticky footer
+        // on phones — see RegistrationFormsListPage for the same fix.
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40">
           <div className="bg-white w-full sm:max-w-lg sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[85dvh] flex flex-col">
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 sticky top-0 bg-white z-10">
               <h2 className="font-bold text-slate-800 text-base">
