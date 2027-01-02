@@ -47,6 +47,18 @@ function matchBadgeClass(e: RegistrationEntry): string {
   return "bg-orange-100 text-orange-700";
 }
 
+/**
+ * A matched entry's email/age/address come from the player record (see
+ * RegistrationEntryResponse on the backend) — so a still-null email here means the player
+ * record itself has none on file, not that it was never asked for. That distinction is the
+ * admin's cue that no confirmation email could be sent, so it gets its own text instead of
+ * the generic "-" used for fields that genuinely weren't collected.
+ */
+function emailDisplay(e: RegistrationEntry): string {
+  if (e.email) return e.email;
+  return e.internal ? "No email on file" : "-";
+}
+
 function RegistrationFormEntriesPage() {
   const { publicId } = useParams<{ publicId: string }>();
   const navigate = useNavigate();
@@ -147,7 +159,11 @@ function RegistrationFormEntriesPage() {
                     <p className="text-sm text-gray-500 italic">No name given</p>
                   </>
                 )}
-                {e.email && <p className="text-sm text-gray-600 break-all">{e.email}</p>}
+                {(e.email || e.internal) && (
+                  <p className={`text-sm break-all ${e.email ? "text-gray-600" : "text-gray-400 italic"}`}>
+                    {emailDisplay(e)}
+                  </p>
+                )}
               </div>
               {e.age != null && (
                 <span className="shrink-0 text-sm text-gray-500">Age {e.age}</span>
@@ -163,6 +179,12 @@ function RegistrationFormEntriesPage() {
                 {isUnmatchedInternalClaim(e) && <AlertTriangle size={13} />}
                 {matchLabel(e)}
               </span>
+              {e.duplicatePhone && (
+                <span className="px-2 py-1 rounded text-xs font-medium flex items-center gap-1 bg-amber-100 text-amber-800 ring-1 ring-amber-300">
+                  <AlertTriangle size={13} />
+                  Duplicate phone
+                </span>
+              )}
               {hasFee && (
                 <span className={`px-2 py-1 rounded text-xs font-medium ${statusBadgeClass(e.paymentStatus)}`}>
                   {e.paymentStatus}
@@ -216,8 +238,17 @@ function RegistrationFormEntriesPage() {
                   {e.name ?? <span className="text-gray-500 italic font-normal">No name given</span>}
                 </td>
                 <td className="p-3">{e.age ?? "-"}</td>
-                <td className={`p-3 ${!e.name ? "font-semibold" : ""}`}>{e.phone}</td>
-                <td className="p-3">{e.email ?? "-"}</td>
+                <td className={`p-3 ${!e.name ? "font-semibold" : ""}`}>
+                  <div className="flex items-center gap-1.5">
+                    {e.phone}
+                    {e.duplicatePhone && (
+                      <span title="Duplicate phone on this form">
+                        <AlertTriangle size={14} className="text-amber-600 flex-shrink-0" />
+                      </span>
+                    )}
+                  </div>
+                </td>
+                <td className={`p-3 ${!e.email ? "text-gray-400 italic" : ""}`}>{emailDisplay(e)}</td>
                 <td className="p-3">
                   <span
                     className={`px-2 py-1 rounded text-xs font-medium inline-flex items-center gap-1 ${matchBadgeClass(e)}`}

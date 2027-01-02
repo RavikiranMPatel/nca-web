@@ -9,11 +9,13 @@ import {
   type PublicRegistrationFormView,
 } from "../api/registrationApi";
 
-// An existing-student claim asks for phone only — no name field — and the success
-// screen's behavior deliberately differs by match outcome: a match shows the normal
-// thank-you, no match asks for a name inline ("we couldn't find your details"). That is
-// a known, accepted tradeoff — it lets a submitter probe whether a given phone number is
-// on the roster — not an oversight; see RegistrationEntryService.submit()/addName().
+// An existing-student claim asks for phone only — no name or email field — and the
+// success screen's behavior deliberately differs by match outcome: a match shows the
+// normal thank-you, no match asks for name AND email inline ("we couldn't find your
+// details") — the only chance to collect a reachable contact for that entry. That
+// differing behavior is a known, accepted tradeoff — it lets a submitter probe whether a
+// given phone number is on the roster — not an oversight; see
+// RegistrationEntryService.submit()/addName().
 
 // Mobile Safari zooms the viewport when a focused input's font is under 16px —
 // text-base (16px) on every field below is deliberate, not a style default.
@@ -42,11 +44,13 @@ function PublicRegistrationPage() {
   const [submitted, setSubmitted] = useState(false);
 
   // Set once the initial submit comes back for an existing-student claim with no phone
-  // match — the entry already exists (entryPublicId) but has no name yet. Cleared once
-  // the entrant supplies one or explicitly skips.
+  // match — the entry already exists (entryPublicId) but has no name or email yet. Cleared
+  // once the entrant supplies both or explicitly skips. Email is asked here too — this
+  // claim collects phone only up front, so without it there's no way to reach this entrant.
   const [needsName, setNeedsName] = useState(false);
   const [entryPublicId, setEntryPublicId] = useState<string | null>(null);
   const [nameStepValue, setNameStepValue] = useState("");
+  const [emailStepValue, setEmailStepValue] = useState("");
   const [nameStepSubmitting, setNameStepSubmitting] = useState(false);
   const [nameStepError, setNameStepError] = useState("");
 
@@ -123,19 +127,24 @@ function PublicRegistrationPage() {
   }
 
   async function submitNameStep() {
-    if (!publicId || !entryPublicId || !nameStepValue.trim()) {
-      setNameStepError("Please enter a name");
+    if (!publicId || !entryPublicId || !nameStepValue.trim() || !emailStepValue.trim()) {
+      setNameStepError("Please enter your name and email");
       return;
     }
     setNameStepSubmitting(true);
     setNameStepError("");
     try {
-      await publicRegistrationApi.addEntryName(publicId, entryPublicId, nameStepValue.trim());
+      await publicRegistrationApi.addEntryName(
+        publicId,
+        entryPublicId,
+        nameStepValue.trim(),
+        emailStepValue.trim(),
+      );
       // Carry the name forward so the WhatsApp payment link text can identify this entry.
       setName(nameStepValue.trim());
       setNeedsName(false);
     } catch (err: any) {
-      setNameStepError(err?.response?.data?.message || "Could not save your name. Please try again.");
+      setNameStepError(err?.response?.data?.message || "Could not save your details. Please try again.");
     } finally {
       setNameStepSubmitting(false);
     }
@@ -212,7 +221,7 @@ function PublicRegistrationPage() {
           {needsName && (
             <div className="text-left bg-blue-50 border border-blue-100 rounded-xl p-4 space-y-3">
               <p className="text-sm text-gray-700">
-                We couldn't find your details on file — could you share your name?
+                We couldn't find your details on file — could you share your name and email?
               </p>
               <input
                 className={fieldClass}
@@ -220,6 +229,14 @@ function PublicRegistrationPage() {
                 onChange={(e) => setNameStepValue(e.target.value)}
                 autoComplete="name"
                 placeholder="Your name"
+              />
+              <input
+                className={fieldClass}
+                type="email"
+                value={emailStepValue}
+                onChange={(e) => setEmailStepValue(e.target.value)}
+                autoComplete="email"
+                placeholder="Your email"
               />
               {nameStepError && (
                 <p className="text-red-700 bg-red-50 border border-red-100 rounded-lg px-3 py-2 text-sm">

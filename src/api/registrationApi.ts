@@ -40,19 +40,27 @@ export interface RegistrationEntry {
   publicId: string;
   /**
    * Null for an existing-student claim whose phone didn't match — that path asks for
-   * phone only up front, then offers a follow-up name field. Still null if the entrant
-   * skipped that step.
+   * phone only up front, then offers a follow-up name+email field. Still null if the
+   * entrant skipped that step.
    */
   name?: string | null;
+  /** For a matched entry, backfilled from the player's date of birth if the entry has none of its own. */
   age?: number | null;
   phone: string;
-  /** Null for an existing-student claim — that path only asks for name and phone. */
+  /**
+   * For a matched entry, backfilled from the player record if the entry has none of its
+   * own — still null if the player record itself has no email on file, which is the cue
+   * that no confirmation could be sent.
+   */
   email?: string | null;
+  /** For a matched entry, backfilled from the player record if the entry has none of its own. */
   address?: string | null;
   /** What the entrant self-declared on the required radio. */
   claimedInternal: boolean;
   /** Whether the phone silently matched an existing player record. */
   internal: boolean;
+  /** Two or more entries on this form share a phone number — flagged for review, never blocked. */
+  duplicatePhone: boolean;
   paymentStatus: "UNVERIFIED" | "VERIFIED" | "REJECTED";
   submittedAt: string;
 }
@@ -229,15 +237,16 @@ export const publicRegistrationApi = {
     return res.data;
   },
 
-  /** Follow-up for an existing-student claim with no phone match — adds the name it never collected. */
+  /** Follow-up for an existing-student claim with no phone match — adds the name and email it never collected. */
   async addEntryName(
     formPublicId: string,
     entryPublicId: string,
     name: string,
+    email: string,
   ): Promise<PublicRegistrationSubmitResult> {
     const res = await publicApi.post<PublicRegistrationSubmitResult>(
       `/public/registration-forms/${formPublicId}/entries/${entryPublicId}/name`,
-      { name },
+      { name, email },
     );
     return res.data;
   },
